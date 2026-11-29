@@ -91,7 +91,7 @@ private fun OptionalUpdateDialog(status: UpdateStatus, onDownload: () -> Unit, o
             UpdateStage.FAILED -> R.string.update_failed
             else -> R.string.update_title
         }),
-        summary = if (downloading) stringResource(R.string.update_downloading, status.progressPercent)
+        summary = if (downloading) stringResource(R.string.update_downloading, status.progressPercent.toString() + "%")
             else if (status.stage == UpdateStage.FAILED) status.error ?: stringResource(R.string.update_failed)
             else status.release?.versionName.orEmpty(),
         backgroundModifier = blur?.backgroundModifier ?: Modifier,
