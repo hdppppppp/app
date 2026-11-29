@@ -79,6 +79,7 @@ fun AccountsTab(
     }
 
     fun remove(account: GameAccountDto) {
+        if (busyKey != null) return
         busyKey = account.id
         scope.launch {
             try {

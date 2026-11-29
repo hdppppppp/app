@@ -26,9 +26,12 @@ mobile/
 | Gradle | 9.6.1 |
 | COUI | 2.1.0 |
 | Compose Multiplatform | 1.11.1 |
-| JDK | 17 |
+| JDK | 21 |
 | compileSdk / targetSdk / minSdk | 37 / 34 / 26 |
 | Build Tools | 36.0.0 |
+
+COUI 2.1.0 的 coui-nav 提供 JVM 21 的内联导航 API，因此 Android 模块使用
+JDK 21 与 JVM target 21；热更新 vendor 模块仍可保持 JVM 17。
 
 COUI 2.1.0 的 Android AAR 声明 `minCompileSdk=37`，因此必须使用 compileSdk 37
 与 AGP 9.3.1。AGP 9 默认会启用内置 Kotlin 与新 DSL；本项目在
@@ -45,7 +48,7 @@ gradle :androidApp:assembleDebug
 gradle :androidApp:assembleRelease
 ```
 
-本地如需构建，先安装 JDK 17、Android SDK Platform 37 与 Build Tools 36.0.0，
+本地如需构建，先安装 JDK 21、Android SDK Platform 37 与 Build Tools 36.0.0，
 然后生成 wrapper：
 
 ```bash
