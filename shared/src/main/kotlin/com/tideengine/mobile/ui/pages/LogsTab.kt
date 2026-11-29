@@ -3,7 +3,7 @@ package com.tideengine.mobile.ui.pages
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 
 @Composable
 fun LogsTab(refreshKey: Int, onRefresh: () -> Unit, onSessionExpired: () -> Unit, modifier: Modifier = Modifier, bottomPadding: Dp = 0.dp) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var logs by remember { mutableStateOf<List<OperationLogDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -32,7 +32,7 @@ fun LogsTab(refreshKey: Int, onRefresh: () -> Unit, onSessionExpired: () -> Unit
             logs = ServiceLocator.logs.list(pageSize = 30).items
         } catch (throwable: Throwable) {
             if (throwable is CancellationException) throw throwable
-            if (throwable is ApiException && throwable.isUnauthorized) onSessionExpired() else error = errorText(throwable, context)
+            if (throwable is ApiException && throwable.isUnauthorized) onSessionExpired() else error = errorText(throwable, resources)
         } finally {
             loading = false
         }

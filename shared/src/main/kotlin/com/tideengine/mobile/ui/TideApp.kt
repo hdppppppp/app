@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.key
 import com.tideengine.mobile.shared.R
@@ -26,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,7 +61,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
     // 添加账号模式：当前账号保持登录，展示登录页登录另一个账号后自动切换过去
     var addingAccount by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     BackHandler(enabled = addingAccount) { addingAccount = false }
     val scope = rememberCoroutineScope()
 
@@ -90,7 +90,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
         bootError = null
         try {
             if (!ServiceLocator.isInitialized) {
-                bootError = context.getString(R.string.boot_uninitialized)
+                bootError = resources.getString(R.string.boot_uninitialized)
                 return@LaunchedEffect
             }
             if (!ServiceLocator.auth.hasToken()) {
@@ -104,7 +104,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
                 ServiceLocator.auth.logout()
                 user = null
             } else {
-                bootError = errorText(throwable, context)
+                bootError = errorText(throwable, resources)
             }
         } finally {
             checking = false
@@ -123,7 +123,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
                     bootError = null
                     checking = false
                 } else {
-                    bootError = context.getString(R.string.boot_uninitialized)
+                    bootError = resources.getString(R.string.boot_uninitialized)
                 }
             },
         )

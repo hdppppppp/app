@@ -1,6 +1,6 @@
 package com.tideengine.mobile.ui.components
 
-import android.content.Context
+import android.content.res.Resources
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -149,10 +149,10 @@ fun TideConfirmDialog(
     }
 }
 
-fun errorText(throwable: Throwable, context: Context): String = when (throwable) {
-    is ApiException -> if (throwable.isNetworkError) context.getString(R.string.error_network) else throwable.message
-    is AvatarProcessException -> context.getString(throwable.messageRes)
-    else -> context.getString(R.string.error_operation)
+fun errorText(throwable: Throwable, resources: Resources): String = when (throwable) {
+    is ApiException -> if (throwable.isNetworkError) resources.getString(R.string.error_network) else throwable.message
+    is AvatarProcessException -> resources.getString(throwable.messageRes)
+    else -> resources.getString(R.string.error_operation)
 }
 
 fun formatIsoDate(value: String?): String {

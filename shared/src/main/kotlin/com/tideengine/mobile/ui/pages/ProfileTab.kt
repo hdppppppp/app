@@ -3,6 +3,7 @@ package com.tideengine.mobile.ui.pages
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -13,7 +14,6 @@ import io.github.suqi8.coui.kmp.basic.*
 import io.github.suqi8.coui.kmp.preference.*
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalContext
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.PublicUser
@@ -75,7 +75,7 @@ private fun ProfileOverview(
     onEdit: () -> Unit,
 ) {
     val scheme = COUITheme.colorScheme
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     // 密码仅保留在当前页面内存，不写入可恢复的实例状态。
@@ -89,7 +89,7 @@ private fun ProfileOverview(
     fun changePassword() {
         if (saving) return
         if (currentPassword.isBlank() || newPassword.length !in 8..72) {
-            error = context.getString(R.string.profile_password_invalid)
+            error = resources.getString(R.string.profile_password_invalid)
             return
         }
         saving = true
@@ -100,10 +100,10 @@ private fun ProfileOverview(
                 ServiceLocator.auth.changePassword(currentPassword, newPassword)
                 currentPassword = ""
                 newPassword = ""
-                notice = context.getString(R.string.profile_password_success)
+                notice = resources.getString(R.string.profile_password_success)
             } catch (throwable: Throwable) {
                 if (throwable is CancellationException) throw throwable
-                if (throwable is ApiException && throwable.isUnauthorized) onSessionExpired() else error = errorText(throwable, context)
+                if (throwable is ApiException && throwable.isUnauthorized) onSessionExpired() else error = errorText(throwable, resources)
             } finally { saving = false }
         }
     }

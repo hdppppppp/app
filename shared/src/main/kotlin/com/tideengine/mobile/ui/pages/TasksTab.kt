@@ -3,6 +3,7 @@ package com.tideengine.mobile.ui.pages
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -17,7 +18,6 @@ import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.TaskDto
 import com.tideengine.mobile.api.dto.TaskExecutionStatus
 import com.tideengine.mobile.api.dto.TaskScheduleType
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -34,7 +34,7 @@ fun TasksTab(
     var busyId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     fun handleFailure(throwable: Throwable) {
@@ -42,7 +42,7 @@ fun TasksTab(
         if (throwable is ApiException && throwable.isUnauthorized) {
             onSessionExpired()
         } else {
-            error = errorText(throwable, context)
+            error = errorText(throwable, resources)
         }
     }
 
@@ -83,10 +83,10 @@ fun TasksTab(
             try {
                 val execution = ServiceLocator.tasks.run(task.id)
                 notice = when (execution?.status) {
-                    TaskExecutionStatus.Succeeded -> context.getString(R.string.tasks_run_success, task.name)
-                    TaskExecutionStatus.Failed -> context.getString(R.string.tasks_run_failed, task.name, execution?.error ?: context.getString(R.string.common_no_details))
-                    TaskExecutionStatus.Skipped -> context.getString(R.string.tasks_run_skipped, task.name)
-                    else -> context.getString(R.string.tasks_run_submitted)
+                    TaskExecutionStatus.Succeeded -> resources.getString(R.string.tasks_run_success, task.name)
+                    TaskExecutionStatus.Failed -> resources.getString(R.string.tasks_run_failed, task.name, execution?.error ?: resources.getString(R.string.common_no_details))
+                    TaskExecutionStatus.Skipped -> resources.getString(R.string.tasks_run_skipped, task.name)
+                    else -> resources.getString(R.string.tasks_run_submitted)
                 }
             } catch (throwable: Throwable) {
                 handleFailure(throwable)

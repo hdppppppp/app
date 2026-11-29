@@ -28,7 +28,6 @@ import com.tideengine.mobile.shared.R
 import com.tideengine.mobile.ui.components.CouiPageScaffold
 import com.tideengine.mobile.ui.components.isWideWindow
 import kotlinx.coroutines.CancellationException
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.LinkAnnotation
@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifier) {
     val scheme = COUITheme.colorScheme
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     // InputView 只接收纯 String，状态随之简化（不再需要 TextFieldValue.Saver）
@@ -98,7 +98,7 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
                 onAuthenticated(response.user)
             } catch (throwable: Throwable) {
                 if (throwable is CancellationException) throw throwable
-                error = errorText(throwable, context)
+                error = errorText(throwable, resources)
             } finally {
                 loading = false
             }

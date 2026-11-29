@@ -3,6 +3,7 @@ package com.tideengine.mobile.ui.pages
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -41,6 +42,7 @@ fun EditProfilePage(
 ) {
     val scheme = COUITheme.colorScheme
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     val context = LocalContext.current
 
     var displayName by rememberSaveable { mutableStateOf(user.displayName) }
@@ -58,7 +60,7 @@ fun EditProfilePage(
         if (throwable is ApiException && throwable.isUnauthorized) {
             onSessionExpired()
         } else {
-            target(errorText(throwable, context))
+            target(errorText(throwable, resources))
         }
     }
 
@@ -70,7 +72,7 @@ fun EditProfilePage(
         try {
             val avatar = createAvatarDataUrl(context, uri)
             val updated = ServiceLocator.auth.updateAvatar(avatar)
-            avatarNotice = context.getString(R.string.profile_avatar_success)
+            avatarNotice = resources.getString(R.string.profile_avatar_success)
             onUserUpdated(updated)
         } catch (throwable: Throwable) {
             handleFailure(throwable) { avatarError = it }
@@ -96,7 +98,7 @@ fun EditProfilePage(
         scope.launch {
             try {
                 val updated = ServiceLocator.auth.resetAvatar()
-                avatarNotice = context.getString(R.string.profile_avatar_reset_success)
+                avatarNotice = resources.getString(R.string.profile_avatar_reset_success)
                 onUserUpdated(updated)
             } catch (throwable: Throwable) {
                 handleFailure(throwable) { avatarError = it }
@@ -115,7 +117,7 @@ fun EditProfilePage(
         scope.launch {
             try {
                 val updated = ServiceLocator.auth.updateProfile(name)
-                notice = context.getString(R.string.profile_saved)
+                notice = resources.getString(R.string.profile_saved)
                 onUserUpdated(updated)
             } catch (throwable: Throwable) {
                 handleFailure(throwable) { error = it }

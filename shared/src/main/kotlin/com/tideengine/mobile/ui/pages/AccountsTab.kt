@@ -3,6 +3,7 @@ package com.tideengine.mobile.ui.pages
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -16,7 +17,6 @@ import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.GameAccountDto
 import com.tideengine.mobile.api.dto.TaskSwitchDto
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -36,7 +36,7 @@ fun AccountsTab(
     var pendingRemove by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     fun handleFailure(throwable: Throwable) {
@@ -44,7 +44,7 @@ fun AccountsTab(
         if (throwable is ApiException && throwable.isUnauthorized) {
             onSessionExpired()
         } else {
-            error = errorText(throwable, context)
+            error = errorText(throwable, resources)
         }
     }
 
@@ -69,7 +69,7 @@ fun AccountsTab(
             try {
                 ServiceLocator.gameAccounts.setPrimary(account.id)
                 accounts = ServiceLocator.gameAccounts.list()
-                notice = context.getString(R.string.accounts_primary_success, account.nickname)
+                notice = resources.getString(R.string.accounts_primary_success, account.nickname)
             } catch (throwable: Throwable) {
                 handleFailure(throwable)
             } finally {
@@ -87,7 +87,7 @@ fun AccountsTab(
                 accounts = accounts.filterNot { it.id == account.id }
                 switches = switches.filterNot { it.gameAccountId == account.id }
                 pendingRemove = null
-                notice = context.getString(R.string.accounts_unbind_success, account.nickname)
+                notice = resources.getString(R.string.accounts_unbind_success, account.nickname)
             } catch (throwable: Throwable) {
                 handleFailure(throwable)
             } finally {
