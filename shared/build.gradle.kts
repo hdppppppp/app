@@ -37,6 +37,8 @@ dependencies {
     api(compose.foundation)
     api(compose.ui)
 
+    implementation(libs.coui.preference)
+    implementation(libs.coui.nav)
     implementation(libs.coui.ui)
     implementation(libs.coui.icons)
     implementation(libs.coui.blur)

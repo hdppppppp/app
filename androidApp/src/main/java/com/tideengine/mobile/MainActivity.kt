@@ -7,6 +7,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.tideengine.mobile.bridge.GameManagerActivity
+import com.tideengine.mobile.ui.components.TideOverlayHost
+import com.tideengine.mobile.ui.components.TideTheme
 import com.tideengine.mobile.ui.TideApp
 import com.tideengine.mobile.ui.connect.ServerGate
 import com.tideengine.mobile.ui.update.UpdateGate
@@ -18,6 +20,8 @@ class MainActivity : ComponentActivity() {
         val application = application as TideApplication
         val hotUpdate = application.hotUpdate
         setContent {
+            TideTheme {
+                TideOverlayHost {
             // 服务端连接门禁：探测完成前拦截主界面，避免业务请求打到构建期
             // 兜底地址（探测命中的地址才会写入 ServiceLocator）。
             val connectState by application.serverConnect.state.collectAsState()
@@ -45,6 +49,8 @@ class MainActivity : ComponentActivity() {
                             GameManagerActivity.start(this, accountId)
                         },
                     )
+                }
+            }
                 }
             }
         }

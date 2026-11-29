@@ -22,6 +22,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.res.stringResource
+import com.tideengine.mobile.shared.R
+import com.tideengine.mobile.ui.components.CouiPageScaffold
+import com.tideengine.mobile.ui.components.isWideWindow
+import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +58,9 @@ import com.tideengine.mobile.ui.components.errorText
 import com.tideengine.mobile.ui.legal.PRIVACY_POLICY
 import com.tideengine.mobile.ui.legal.USER_AGREEMENT
 import com.tideengine.mobile.ui.legal.toAnnotatedString
-import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.basic.FullPageStatement
 import io.github.suqi8.coui.kmp.basic.InputView
 import io.github.suqi8.coui.kmp.basic.Text
@@ -59,20 +68,22 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
+fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifier) {
     val scheme = COUITheme.colorScheme
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     // InputView 只接收纯 String，状态随之简化（不再需要 TextFieldValue.Saver）
     var identifier by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var rememberMe by rememberSaveable { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // 协议文档在 App 内以浮层展示，不跳网页（WebView 冷启动代价高、体验差）。
     // legalDoc 在关闭时保留（只是不再可见），退出动画期间仍要渲染内容
-    var legalDoc by remember { mutableStateOf<com.tideengine.mobile.ui.legal.AgreementDoc?>(null) }
-    var sheetVisible by remember { mutableStateOf(false) }
+    var legalId by rememberSaveable { mutableStateOf("user") }
+    val legalDoc = if (legalId == "privacy") PRIVACY_POLICY else USER_AGREEMENT
+    var sheetVisible by rememberSaveable { mutableStateOf(false) }
 
     fun submit() {
         // 空内容不再弹「请输入账号和密码」提示（登录按钮在空字段时禁用）；
@@ -86,24 +97,32 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
                 val response = ServiceLocator.auth.login(account, password, rememberMe)
                 onAuthenticated(response.user)
             } catch (throwable: Throwable) {
-                error = errorText(throwable)
+                if (throwable is CancellationException) throw throwable
+                error = errorText(throwable, context)
             } finally {
                 loading = false
             }
         }
     }
 
+    val agreementPrefix = stringResource(R.string.login_agreement_prefix)
+    val agreementUser = stringResource(R.string.login_agreement_user)
+    val agreementAnd = stringResource(R.string.login_agreement_and)
+    val agreementPrivacy = stringResource(R.string.login_agreement_privacy)
+
     // 根容器不滚动：协议浮层必须渲染在滚动容器之外——它在自身带内滚动，
     // 放进 verticalScroll 会收到无限高度约束，COUI 的 overscroll 测量节点
     // 直接抛异常（真机点协议链接即闪退）；遮罩也必须铺满根容器而非仅内容区。
-    Box(modifier = Modifier.fillMaxSize().background(scheme.backgroundWithCard)) {
+    BackHandler(enabled = sheetVisible) { sheetVisible = false }
+    CouiPageScaffold(title = stringResource(R.string.app_name), modifier = modifier, wide = isWideWindow()) { page ->
+    Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
+                .padding(page.contentPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
         Column(
@@ -114,16 +133,8 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
             TideLogo()
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "潮汐引擎",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = scheme.labelPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "登录后管理游戏账号与自动任务",
-                fontSize = 14.sp,
+                text = stringResource(R.string.login_subtitle),
+                style = COUITheme.textStyles.bodyM,
                 color = scheme.labelSecondary,
                 textAlign = TextAlign.Center,
             )
@@ -139,8 +150,8 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
                     value = identifier,
                     onValueChange = { identifier = it },
                     modifier = Modifier.fillMaxWidth(),
-                    title = "账号",
-                    label = "请输入邮箱或用户名",
+                    title = stringResource(R.string.login_account),
+                    label = stringResource(R.string.login_account_hint),
                     enabled = !loading,
                     errorMessage = error.orEmpty(),
                     keyboardOptions = KeyboardOptions(
@@ -153,9 +164,9 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
                     value = password,
                     onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(),
-                    title = "密码",
+                    title = stringResource(R.string.login_password),
                     // 与服务端密码策略（8-72 位）一致的引导提示
-                    label = "至少 8 个字符",
+                    label = stringResource(R.string.login_password_hint),
                     enabled = !loading,
                     showPasswordToggle = true,
                     keyboardOptions = KeyboardOptions(
@@ -165,28 +176,21 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
                 )
             }
 
-            // 记住登录：Checkbox 在左、文案在右，整组居中
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Checkbox(
-                    state = if (rememberMe) ToggleableState.On else ToggleableState.Off,
-                    onClick = { rememberMe = !rememberMe },
-                    enabled = !loading,
-                )
-                Text(
-                    text = "记住登录",
-                    fontSize = 14.sp,
-                    color = scheme.labelPrimary,
-                )
+            Card(modifier = Modifier.padding(top = 16.dp).fillMaxWidth()) {
+                CardListGroup {
+                    item {
+                        CheckboxPreference(
+                            title = stringResource(R.string.login_remember), checked = rememberMe,
+                            onCheckedChange = { rememberMe = it }, enabled = !loading,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))
 
             TidePrimaryButton(
-                text = "登录",
+                text = stringResource(R.string.login_submit),
                 // 空内容时禁用登录（不再弹「请输入账号和密码」提示）
                 enabled = !loading && identifier.isNotBlank() && password.isNotBlank(),
                 loading = loading,
@@ -200,26 +204,26 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
             // 不直接依赖它）
             Text(
                 text = buildAnnotatedString {
-                    append("登录即表示您同意")
+                    append(agreementPrefix)
                     withStyle(SpanStyle(color = scheme.primary)) {
                         withLink(
                             LinkAnnotation.Clickable("user") {
-                                legalDoc = USER_AGREEMENT
+                                legalId = "user"
                                 sheetVisible = true
                             },
-                        ) { append("《用户协议》") }
+                        ) { append(agreementUser) }
                     }
-                    append("与")
+                    append(agreementAnd)
                     withStyle(SpanStyle(color = scheme.primary)) {
                         withLink(
                             LinkAnnotation.Clickable("privacy") {
-                                legalDoc = PRIVACY_POLICY
+                                legalId = "privacy"
                                 sheetVisible = true
                             },
-                        ) { append("《隐私政策》") }
+                        ) { append(agreementPrivacy) }
                     }
                 },
-                fontSize = 12.sp,
+                style = COUITheme.textStyles.bodyXS,
                 color = scheme.labelSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -229,8 +233,8 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
 
             // 服务地址脚注：只展示主机与端口，去掉协议头，居中弱化
             Text(
-                text = "服务地址 ${ServiceLocator.apiBaseUrl.substringAfter("://")}",
-                fontSize = 11.sp,
+                text = stringResource(R.string.login_server, ServiceLocator.apiBaseUrl.substringAfter("://")),
+                style = COUITheme.textStyles.bodyXS,
                 color = scheme.labelSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -252,11 +256,11 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
                 animationSpec = tween(160),
             ),
         ) {
-            legalDoc?.let { doc ->
+            legalDoc.let { doc ->
                 FullPageStatement(
                     title = doc.title,
                     content = doc.toAnnotatedString(),
-                    primaryButtonText = "我知道了",
+                    primaryButtonText = stringResource(R.string.login_acknowledge),
                     onPrimaryButtonClick = { sheetVisible = false },
                     modifier = Modifier
                         .fillMaxSize()
@@ -264,5 +268,6 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit) {
                 )
             }
         }
+    }
     }
 }

@@ -4,183 +4,137 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.os.Bundle
-import android.util.Log
-import android.view.Gravity
-import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
-import com.tideengine.mobile.api.dto.GameAccountBinDto
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import com.tideengine.mobile.shared.R
+import com.tideengine.mobile.ui.components.*
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Text
+import kotlinx.coroutines.*
 import org.json.JSONObject
 
-/**
- * 单账号游戏容器：从服务端读取 Bin 后写入 WebView 的 localStorage，
- * 再加载服务端托管的 /game/game.html。Bin 只保存在内存，不落盘。
- *
- * 多窗口网格与分组管理属于下一阶段，这里先保证单账号可启动、可返回。
- */
+/** 只适配原生外壳；游戏页面继续由原有 WebView 加载，凭据不得写日志。 */
 class GameManagerActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     private lateinit var webView: WebView
-    private lateinit var statusView: TextView
-    private lateinit var progressBar: ProgressBar
-
-    private var accountId: String = ""
-    private var fileName: String = "account"
+    private var statusText by mutableStateOf("")
+    private var loading by mutableStateOf(true)
+    private var failed by mutableStateOf(false)
+    private var accountId = ""
+    private var fileName = "account"
     private var binHex: String? = null
     private var injected = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID).orEmpty()
-        if (accountId.isBlank()) {
-            finish()
-            return
-        }
-        setContentView(buildLayout())
-        loadBin()
-    }
-
-    private fun buildLayout(): ViewGroup {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#131311"))
-        }
-
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.parseColor("#1d1d19"))
-        }
-        toolbar.addView(
-            TextView(this).apply {
-                text = "游戏多开"
-                setTextColor(Color.parseColor("#f1ede3"))
-                textSize = 16f
-                setOnClickListener { finish() }
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        toolbar.addView(
-            TextView(this).apply {
-                text = "返回"
-                setTextColor(Color.parseColor("#e8875f"))
-                textSize = 14f
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                setOnClickListener { finish() }
-            },
-        )
-
-        statusView = TextView(this).apply {
-            text = "正在读取账号 Bin…"
-            setTextColor(Color.parseColor("#b8b1a3"))
-            textSize = 12f
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            visibility = android.view.View.GONE
-        }
-
-        webView = WebView(this).apply {
-            settings.configureWebView()
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    progressBar.visibility = android.view.View.VISIBLE
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    progressBar.visibility = android.view.View.GONE
-                    val hex = binHex
-                    if (hex != null && !injected) {
-                        val key = "$fileName-bincontent"
-                        val script = "localStorage.setItem(${JSONObject.quote(key)}, ${JSONObject.quote(hex)});"
-                        view?.evaluateJavascript(script) {
-                            injected = true
-                            statusView.text = "Bin 已注入，正在重新加载游戏…"
-                            view.reload()
-                        }
-                    } else {
-                        statusView.text = "游戏已加载"
+        if (accountId.isBlank()) { finish(); return }
+        webView = createWebView()
+        setContent {
+            TideTheme {
+                CouiPageScaffold(
+                    title = stringResource(R.string.game_title), onBack = { finish() }, topBarStyle = CouiTopBarStyle.Small,
+                    actions = { TideGhostButton(stringResource(R.string.common_refresh), enabled = !loading, onClick = { if (failed) loadBin() else webView.reload() }) },
+                ) { page ->
+                    Column(Modifier.fillMaxSize().padding(page.contentPadding)) {
+                        if (failed) TideErrorBanner(statusText, onRetry = ::loadBin)
+                        else Text(statusText, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
                     }
                 }
             }
-            webChromeClient = WebChromeClient()
         }
+        loadBin()
+    }
 
-        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(statusView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
-        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        return root
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(): WebView = WebView(this).apply {
+        settings.configureWebView()
+        webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                loading = false
+                val hex = binHex
+                if (hex != null && !injected) {
+                    val key = fileName + "-bincontent"
+                    val script = "localStorage.setItem(" + JSONObject.quote(key) + ", " + JSONObject.quote(hex) + ");"
+                    view?.evaluateJavascript(script) {
+                        injected = true
+                        statusText = getString(R.string.game_reloading)
+                        view.reload()
+                    }
+                } else { statusText = getString(R.string.game_loaded) }
+            }
+        }
+        webChromeClient = WebChromeClient()
     }
 
     private fun loadBin() {
+        if (loading && statusText.isNotEmpty()) return
         if (!ServiceLocator.isInitialized) {
-            statusView.text = "客户端尚未初始化"
+            failed = true
+            loading = false
+            statusText = getString(R.string.boot_uninitialized)
             return
         }
+        loading = true
+        failed = false
+        statusText = getString(R.string.game_loading_account)
         scope.launch {
             try {
-                val bin: GameAccountBinDto = ServiceLocator.gameAccounts.binFile(accountId)
+                val bin = ServiceLocator.gameAccounts.binFile(accountId)
                 fileName = bin.fileName
                 binHex = bin.hex
-                statusView.text = "正在打开游戏…"
+                injected = false
+                statusText = getString(R.string.game_opening)
                 loadGamePage()
-            } catch (error: ApiException) {
-                statusView.text = "读取 Bin 失败：${error.message}"
             } catch (error: Throwable) {
-                statusView.text = "读取 Bin 失败，请稍后重试"
-                Log.e(TAG, "loadBin failed", error)
+                if (error is CancellationException) throw error
+                loading = false
+                failed = true
+                statusText = if (error is ApiException) error.message else getString(R.string.game_load_failed)
             }
         }
     }
 
     private fun loadGamePage() {
         val base = ServiceLocator.apiBaseUrl.trimEnd('/')
-        val url = "$base/game/game.html?fileName=${encode(fileName)}&fromManager=true&windowId=${encode(accountId)}"
-        webView.loadUrl(url)
+        webView.loadUrl(base + "/game/game.html?fileName=" + encode(fileName) + "&fromManager=true&windowId=" + encode(accountId))
     }
 
     private fun encode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 
     override fun onDestroy() {
         scope.cancel()
+        binHex = null
         if (::webView.isInitialized) {
             webView.stopLoading()
+            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
             webView.destroy()
         }
         super.onDestroy()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
     companion object {
-        private const val TAG = "GameManagerActivity"
         private const val EXTRA_ACCOUNT_ID = "accountId"
-
         fun start(context: Context, accountId: String) {
-            val intent = Intent(context, GameManagerActivity::class.java)
-            intent.putExtra(EXTRA_ACCOUNT_ID, accountId)
-            context.startActivity(intent)
+            context.startActivity(Intent(context, GameManagerActivity::class.java).putExtra(EXTRA_ACCOUNT_ID, accountId))
         }
     }
 }

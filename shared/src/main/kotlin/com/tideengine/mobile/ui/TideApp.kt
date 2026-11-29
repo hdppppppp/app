@@ -4,11 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.key
+import com.tideengine.mobile.shared.R
+import com.tideengine.mobile.ui.components.CouiPage
+import com.tideengine.mobile.ui.components.TideLogo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,12 +48,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun TideApp(onOpenManager: (String) -> Unit) {
-    // 默认配色：COUI 标准 System 模式（跟随系统深浅色，不用暖色 keyColor
-    // 播种，避免整体偏黄）
-    COUITheme(controller = remember { ThemeController() }) {
-        TideAppContent(onOpenManager = onOpenManager)
-    }
+fun TideApp(onOpenManager: (String) -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier) { TideAppContent(onOpenManager = onOpenManager) }
 }
 
 @Composable
@@ -57,6 +61,8 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
     // 添加账号模式：当前账号保持登录，展示登录页登录另一个账号后自动切换过去
     var addingAccount by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    BackHandler(enabled = addingAccount) { addingAccount = false }
     val scope = rememberCoroutineScope()
 
     fun switchTo(entry: SavedAccount) {
@@ -84,7 +90,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
         bootError = null
         try {
             if (!ServiceLocator.isInitialized) {
-                bootError = "客户端尚未初始化，请重启应用"
+                bootError = context.getString(R.string.boot_uninitialized)
                 return@LaunchedEffect
             }
             if (!ServiceLocator.auth.hasToken()) {
@@ -98,7 +104,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
                 ServiceLocator.auth.logout()
                 user = null
             } else {
-                bootError = errorText(throwable)
+                bootError = errorText(throwable, context)
             }
         } finally {
             checking = false
@@ -117,7 +123,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
                     bootError = null
                     checking = false
                 } else {
-                    bootError = "客户端尚未初始化，请重启应用"
+                    bootError = context.getString(R.string.boot_uninitialized)
                 }
             },
         )
@@ -128,7 +134,7 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
                 user = it
             },
         )
-        else -> HomePage(
+        else -> key(user!!.id) { HomePage(
             user = user!!,
             onSessionExpired = {
                 ServiceLocator.auth.logout()
@@ -143,64 +149,22 @@ private fun TideAppContent(onOpenManager: (String) -> Unit) {
             switching = switching,
             onAddAccount = { addingAccount = true },
             onSwitchAccount = ::switchTo,
-        )
+        ) }
     }
 }
 
 @Composable
 private fun SplashScreen() {
-    val scheme = COUITheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scheme.backgroundElevated)
-            .systemBarsPadding(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Surface(
-                modifier = Modifier.size(64.dp),
-                shape = CircleShape,
-                color = scheme.primary,
-                contentColor = scheme.onPrimary,
-                shadowElevation = 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(text = "潮", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text(
-                text = "潮汐引擎",
-                color = scheme.labelPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            TideLoadingRow(text = "正在恢复登录状态…")
-        }
+    CouiPage(title = stringResource(R.string.app_name)) {
+        item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { TideLogo() } }
+        item { TideLoadingRow(text = stringResource(R.string.boot_restoring)) }
     }
 }
 
 @Composable
-private fun BootErrorScreen(
-    message: String,
-    onRetry: () -> Unit,
-    onSignOut: () -> Unit,
-) {
-    val scheme = COUITheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scheme.backgroundElevated)
-            .systemBarsPadding()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TideErrorBanner(message = message, onRetry = onRetry)
-            TideGhostButton(text = "清除登录状态", onClick = onSignOut)
-        }
+private fun BootErrorScreen(message: String, onRetry: () -> Unit, onSignOut: () -> Unit) {
+    CouiPage(title = stringResource(R.string.app_name)) {
+        item { TideErrorBanner(message = message, onRetry = onRetry) }
+        item { TideGhostButton(text = stringResource(R.string.boot_clear_session), modifier = Modifier.padding(horizontal = 16.dp), onClick = onSignOut) }
     }
 }

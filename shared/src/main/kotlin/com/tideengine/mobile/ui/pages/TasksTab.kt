@@ -1,41 +1,23 @@
 package com.tideengine.mobile.ui.pages
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.tideengine.mobile.shared.R
+import com.tideengine.mobile.ui.components.*
+import io.github.suqi8.coui.kmp.basic.*
+import io.github.suqi8.coui.kmp.preference.*
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.TaskDto
 import com.tideengine.mobile.api.dto.TaskExecutionStatus
 import com.tideengine.mobile.api.dto.TaskScheduleType
-import com.tideengine.mobile.ui.components.TideCard
-import com.tideengine.mobile.ui.components.TideEmptyState
-import com.tideengine.mobile.ui.components.TideErrorBanner
-import com.tideengine.mobile.ui.components.TideGhostButton
-import com.tideengine.mobile.ui.components.TideLoadingRow
-import com.tideengine.mobile.ui.components.TideNoticeBanner
-import com.tideengine.mobile.ui.components.TideTag
-import com.tideengine.mobile.ui.components.errorText
-import com.tideengine.mobile.ui.components.formatIsoDate
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -44,6 +26,7 @@ fun TasksTab(
     refreshKey: Int,
     onRefresh: () -> Unit,
     onSessionExpired: () -> Unit,
+    modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
 ) {
     var tasks by remember { mutableStateOf<List<TaskDto>>(emptyList()) }
@@ -51,6 +34,7 @@ fun TasksTab(
     var busyId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     fun handleFailure(throwable: Throwable) {
@@ -58,7 +42,7 @@ fun TasksTab(
         if (throwable is ApiException && throwable.isUnauthorized) {
             onSessionExpired()
         } else {
-            error = errorText(throwable)
+            error = errorText(throwable, context)
         }
     }
 
@@ -76,6 +60,7 @@ fun TasksTab(
     }
 
     fun toggle(task: TaskDto) {
+        if (busyId != null) return
         busyId = task.id
         notice = null
         scope.launch {
@@ -91,16 +76,17 @@ fun TasksTab(
     }
 
     fun run(task: TaskDto) {
+        if (busyId != null) return
         busyId = task.id
         notice = null
         scope.launch {
             try {
                 val execution = ServiceLocator.tasks.run(task.id)
                 notice = when (execution?.status) {
-                    TaskExecutionStatus.Succeeded -> "任务「${task.name}」执行成功"
-                    TaskExecutionStatus.Failed -> "任务「${task.name}」执行失败：${execution?.error ?: "无错误详情"}"
-                    TaskExecutionStatus.Skipped -> "任务「${task.name}」已跳过"
-                    else -> "已提交执行请求"
+                    TaskExecutionStatus.Succeeded -> context.getString(R.string.tasks_run_success, task.name)
+                    TaskExecutionStatus.Failed -> context.getString(R.string.tasks_run_failed, task.name, execution?.error ?: context.getString(R.string.common_no_details))
+                    TaskExecutionStatus.Skipped -> context.getString(R.string.tasks_run_skipped, task.name)
+                    else -> context.getString(R.string.tasks_run_submitted)
                 }
             } catch (throwable: Throwable) {
                 handleFailure(throwable)
@@ -110,105 +96,48 @@ fun TasksTab(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = 12.dp + bottomPadding,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    CouiPage(
+        modifier = modifier, title = stringResource(R.string.nav_tasks), wide = isWideWindow(), bottomPadding = bottomPadding,
+        actions = { TideGhostButton(stringResource(R.string.common_refresh), onClick = onRefresh) },
     ) {
-        if (loading) item { TideLoadingRow(text = "正在加载任务…") }
-        error?.let { message ->
-            item { TideErrorBanner(message = message, onRetry = onRefresh) }
-        }
-        notice?.let { message ->
-            item { TideNoticeBanner(message = message) }
-        }
+        if (loading) item { TideLoadingRow(text = stringResource(R.string.tasks_loading)) }
+        error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }
+        notice?.let { message -> item { TideNoticeBanner(message) } }
         if (!loading && tasks.isEmpty() && error == null) {
-            item { TideEmptyState(text = "暂无任务，可在 Web 端创建后刷新") }
+            item { TideEmptyState(stringResource(R.string.tasks_empty)) }
         }
         items(items = tasks, key = { it.id }) { task ->
-            TaskRow(
-                task = task,
-                busy = busyId == task.id,
-                onToggle = { toggle(task) },
-                onRun = { run(task) },
-            )
+            TaskRow(task, busy = busyId != null, onToggle = { toggle(task) }, onRun = { run(task) })
         }
     }
 }
 
 @Composable
-private fun TaskRow(
-    task: TaskDto,
-    busy: Boolean,
-    onToggle: () -> Unit,
-    onRun: () -> Unit,
-) {
-    val scheme = COUITheme.colorScheme
-    TideCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = task.name,
-                color = scheme.labelPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            TideTag(
-                text = if (task.enabled) "已启用" else "已停用",
-                color = if (task.enabled) scheme.labelOnColor else scheme.labelSecondaryVariant,
-                background = if (task.enabled) scheme.containerTheme else scheme.cardBackground,
-            )
-        }
-
-        Text(
-            text = "${task.handlerType} · ${task.scheduleType.label()}",
-            color = scheme.labelSecondary,
-            fontSize = 12.sp,
-        )
-        Text(
-            text = "下次执行 ${formatIsoDate(task.nextRunAt)} · 上次执行 ${formatIsoDate(task.lastRunAt)}",
-            color = scheme.labelSecondaryVariant,
-            fontSize = 11.sp,
-        )
-        if (task.description.isNotBlank()) {
-            Text(
-                text = task.description,
-                color = scheme.labelSecondaryVariant,
-                fontSize = 12.sp,
-                maxLines = 2,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TideGhostButton(
-                text = if (task.enabled) "停用" else "启用",
-                enabled = !busy,
-                onClick = onToggle,
-            )
-            TideGhostButton(
-                text = if (busy) "执行中…" else "立即执行",
-                enabled = !busy && task.enabled,
-                onClick = onRun,
-            )
+private fun TaskRow(task: TaskDto, busy: Boolean, onToggle: () -> Unit, onRun: () -> Unit) {
+    Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        CardListGroup {
+            item {
+                SwitchPreference(
+                    title = task.name, summary = task.description.ifBlank { task.handlerType },
+                    checked = task.enabled, onCheckedChange = { onToggle() }, enabled = !busy,
+                )
+            }
+            item {
+                BasicComponent(title = stringResource(R.string.tasks_schedule), summary = stringResource(task.scheduleType.labelResource()))
+            }
+            item { BasicComponent(title = stringResource(R.string.tasks_next_run), summary = formatIsoDate(task.nextRunAt)) }
+            item { BasicComponent(title = stringResource(R.string.tasks_last_run), summary = formatIsoDate(task.lastRunAt)) }
+            item {
+                BasicComponent(title = stringResource(R.string.tasks_run), onClick = onRun, enabled = !busy && task.enabled)
+            }
         }
     }
 }
 
-private fun TaskScheduleType.label(): String = when (this) {
-    TaskScheduleType.Once -> "仅一次"
-    TaskScheduleType.Daily -> "每天"
-    TaskScheduleType.Weekly -> "每周"
-    TaskScheduleType.Monthly -> "每月"
-    TaskScheduleType.Interval -> "固定间隔"
+private fun TaskScheduleType.labelResource(): Int = when (this) {
+    TaskScheduleType.Once -> R.string.schedule_once
+    TaskScheduleType.Daily -> R.string.schedule_daily
+    TaskScheduleType.Weekly -> R.string.schedule_weekly
+    TaskScheduleType.Monthly -> R.string.schedule_monthly
+    TaskScheduleType.Interval -> R.string.schedule_interval
 }

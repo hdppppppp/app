@@ -103,8 +103,19 @@ jobs:
           # 固定密钥才能跨 runner 解密 configuration-cache
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      - name: Build debug APK
-        run: gradle :androidApp:assembleDebug --build-cache --stacktrace
+      - name: Build and lint debug APK
+        run: gradle :androidApp:assembleDebug :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+
+      - name: Upload Android lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-engine-android-lint-${{ github.run_number }}
+          path: |
+            shared/build/reports/lint-results-debug.*
+            nativeBridge/build/reports/lint-results-debug.*
+            androidApp/build/reports/lint-results-debug.*
+          if-no-files-found: warn
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

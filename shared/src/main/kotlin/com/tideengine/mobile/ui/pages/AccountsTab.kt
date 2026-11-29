@@ -1,44 +1,22 @@
 package com.tideengine.mobile.ui.pages
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.tideengine.mobile.shared.R
+import com.tideengine.mobile.ui.components.*
+import io.github.suqi8.coui.kmp.basic.*
+import io.github.suqi8.coui.kmp.preference.*
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.GameAccountDto
 import com.tideengine.mobile.api.dto.TaskSwitchDto
-import com.tideengine.mobile.ui.components.TideCard
-import com.tideengine.mobile.ui.components.TideDivider
-import com.tideengine.mobile.ui.components.TideEmptyState
-import com.tideengine.mobile.ui.components.TideErrorBanner
-import com.tideengine.mobile.ui.components.TideGhostButton
-import com.tideengine.mobile.ui.components.TideLoadingRow
-import com.tideengine.mobile.ui.components.TideNoticeBanner
-import com.tideengine.mobile.ui.components.TideStatRow
-import com.tideengine.mobile.ui.components.TideTag
-import com.tideengine.mobile.ui.components.errorText
-import com.tideengine.mobile.ui.components.formatIsoDate
-import io.github.suqi8.coui.kmp.basic.Switch
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -48,6 +26,7 @@ fun AccountsTab(
     onRefresh: () -> Unit,
     onSessionExpired: () -> Unit,
     onOpenManager: (String) -> Unit,
+    modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
 ) {
     var accounts by remember { mutableStateOf<List<GameAccountDto>>(emptyList()) }
@@ -57,6 +36,7 @@ fun AccountsTab(
     var pendingRemove by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     fun handleFailure(throwable: Throwable) {
@@ -64,7 +44,7 @@ fun AccountsTab(
         if (throwable is ApiException && throwable.isUnauthorized) {
             onSessionExpired()
         } else {
-            error = errorText(throwable)
+            error = errorText(throwable, context)
         }
     }
 
@@ -83,12 +63,13 @@ fun AccountsTab(
     }
 
     fun setPrimary(account: GameAccountDto) {
+        if (busyKey != null) return
         busyKey = account.id
         scope.launch {
             try {
                 ServiceLocator.gameAccounts.setPrimary(account.id)
                 accounts = ServiceLocator.gameAccounts.list()
-                notice = "已将「${account.nickname}」设为默认账号"
+                notice = context.getString(R.string.accounts_primary_success, account.nickname)
             } catch (throwable: Throwable) {
                 handleFailure(throwable)
             } finally {
@@ -105,7 +86,7 @@ fun AccountsTab(
                 accounts = accounts.filterNot { it.id == account.id }
                 switches = switches.filterNot { it.gameAccountId == account.id }
                 pendingRemove = null
-                notice = "已解绑「${account.nickname}」"
+                notice = context.getString(R.string.accounts_unbind_success, account.nickname)
             } catch (throwable: Throwable) {
                 handleFailure(throwable)
             } finally {
@@ -115,6 +96,7 @@ fun AccountsTab(
     }
 
     fun toggleSwitch(account: GameAccountDto, item: TaskSwitchDto) {
+        if (busyKey != null) return
         val key = "${account.id}:${item.handlerType}"
         busyKey = key
         scope.launch {
@@ -137,38 +119,28 @@ fun AccountsTab(
 
     val switchesByAccount = switches.groupBy { it.gameAccountId }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = 12.dp + bottomPadding,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    CouiPage(
+        modifier = modifier, title = stringResource(R.string.nav_accounts), wide = isWideWindow(), bottomPadding = bottomPadding,
+        actions = { TideGhostButton(stringResource(R.string.common_refresh), onClick = onRefresh) },
+        overlays = {
+            val account = accounts.find { it.id == pendingRemove }
+            TideConfirmDialog(
+                show = account != null, title = stringResource(R.string.accounts_unbind),
+                message = stringResource(R.string.accounts_unbind_message, account?.nickname.orEmpty()),
+                confirmText = stringResource(R.string.accounts_unbind), busy = busyKey != null,
+                onConfirm = { account?.let { remove(it) } }, onDismiss = { pendingRemove = null },
+            )
+        },
     ) {
-        if (loading) item { TideLoadingRow(text = "正在加载游戏账号…") }
-        error?.let { message ->
-            item { TideErrorBanner(message = message, onRetry = onRefresh) }
-        }
-        notice?.let { message ->
-            item { TideNoticeBanner(message = message) }
-        }
-        if (!loading && accounts.isEmpty() && error == null) {
-            item { TideEmptyState(text = "还没有绑定游戏账号，请先在 Web 端完成登录绑定") }
-        }
-        items(items = accounts, key = { it.id }) { account ->
+        if (loading) item { TideLoadingRow(text = stringResource(R.string.accounts_loading)) }
+        error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }
+        notice?.let { message -> item { TideNoticeBanner(message) } }
+        if (!loading && accounts.isEmpty() && error == null) item { TideEmptyState(stringResource(R.string.accounts_empty)) }
+        items(accounts, key = { it.id }) { account ->
             AccountCard(
-                account = account,
-                switches = switchesByAccount[account.id].orEmpty(),
-                busyKey = busyKey,
-                pendingRemove = pendingRemove == account.id,
-                onSetPrimary = { setPrimary(account) },
-                onAskRemove = { pendingRemove = account.id },
-                onCancelRemove = { pendingRemove = null },
-                onConfirmRemove = { remove(account) },
-                onToggleSwitch = { toggleSwitch(account, it) },
-                onOpenManager = { onOpenManager(account.id) },
+                account, switchesByAccount[account.id].orEmpty(), busy = busyKey != null,
+                onSetPrimary = { setPrimary(account) }, onAskRemove = { pendingRemove = account.id },
+                onToggleSwitch = { toggleSwitch(account, it) }, onOpenManager = { onOpenManager(account.id) },
             )
         }
     }
@@ -178,122 +150,43 @@ fun AccountsTab(
 private fun AccountCard(
     account: GameAccountDto,
     switches: List<TaskSwitchDto>,
-    busyKey: String?,
-    pendingRemove: Boolean,
+    busy: Boolean,
     onSetPrimary: () -> Unit,
     onAskRemove: () -> Unit,
-    onCancelRemove: () -> Unit,
-    onConfirmRemove: () -> Unit,
     onToggleSwitch: (TaskSwitchDto) -> Unit,
     onOpenManager: () -> Unit,
 ) {
-    val scheme = COUITheme.colorScheme
-    TideCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = account.nickname,
-                color = scheme.labelPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            if (account.isPrimary) {
-                TideTag(
-                    text = "默认",
-                    color = scheme.labelOnColor,
-                    background = scheme.containerTheme,
+    PreferenceCategory(title = account.nickname)
+    Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        CardListGroup {
+            item {
+                BasicComponent(
+                    title = account.nickname, summary = account.serverName,
+                    endActions = { if (account.isPrimary) TideTag(stringResource(R.string.accounts_primary)) },
                 )
             }
-        }
-
-        TideStatRow(label = "区服", value = account.serverName)
-        TideStatRow(label = "角色 ID", value = account.roleId)
-        TideStatRow(label = "绑定时间", value = formatIsoDate(account.boundAt))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!account.isPrimary) {
-                TideGhostButton(
-                    text = "设为默认",
-                    enabled = busyKey == null,
-                    onClick = onSetPrimary,
-                )
+            item { BasicComponent(title = stringResource(R.string.accounts_role_id), summary = account.roleId) }
+            item { BasicComponent(title = stringResource(R.string.accounts_bound_at), summary = formatIsoDate(account.boundAt)) }
+            item { ArrowPreference(title = stringResource(R.string.accounts_open_game), enabled = !busy, onClick = onOpenManager) }
+            if (!account.isPrimary) item {
+                BasicComponent(title = stringResource(R.string.accounts_set_primary), enabled = !busy, onClick = onSetPrimary)
             }
-            TideGhostButton(text = "打开多开器", onClick = onOpenManager)
-            TideGhostButton(
-                text = if (pendingRemove) "确认解绑" else "解绑",
-                danger = true,
-                enabled = busyKey != account.id,
-                onClick = if (pendingRemove) onConfirmRemove else onAskRemove,
-            )
-        }
-
-        if (pendingRemove) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "解绑会删除该账号的 Bin 与凭据，且不可恢复。",
-                    color = scheme.error,
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                TideGhostButton(text = "取消", onClick = onCancelRemove)
-            }
-        }
-
-        if (switches.isNotEmpty()) {
-            TideDivider()
-            Text(
-                text = "账号任务开关",
-                color = scheme.labelSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            switches.forEach { item ->
-                SwitchRow(
-                    item = item,
-                    busy = busyKey == "${account.id}:${item.handlerType}",
-                    onToggle = { onToggleSwitch(item) },
-                )
-            }
+            item { BasicComponent(title = stringResource(R.string.accounts_unbind), enabled = !busy, onClick = onAskRemove) }
         }
     }
-}
-
-@Composable
-private fun SwitchRow(
-    item: TaskSwitchDto,
-    busy: Boolean,
-    onToggle: () -> Unit,
-) {
-    val scheme = COUITheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = item.label, color = scheme.labelPrimary, fontSize = 13.sp)
-            Text(
-                text = if (item.enabled) {
-                    "下次执行 ${formatIsoDate(item.nextRunAt)}"
-                } else {
-                    item.description.ifBlank { "未启用" }
-                },
-                color = scheme.labelSecondaryVariant,
-                fontSize = 11.sp,
-            )
+    if (switches.isNotEmpty()) {
+        PreferenceCategory(title = stringResource(R.string.accounts_switches))
+        Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            CardListGroup {
+                switches.forEach { taskSwitch -> item(key = taskSwitch.handlerType) {
+                    SwitchPreference(
+                        title = taskSwitch.label,
+                        summary = if (taskSwitch.enabled) stringResource(R.string.accounts_next_run, formatIsoDate(taskSwitch.nextRunAt))
+                            else taskSwitch.description.ifBlank { stringResource(R.string.common_disabled) },
+                        checked = taskSwitch.enabled, onCheckedChange = { onToggleSwitch(taskSwitch) }, enabled = !busy,
+                    )
+                } }
+            }
         }
-        Switch(
-            checked = item.enabled,
-            onCheckedChange = { onToggle() },
-            enabled = !busy,
-        )
     }
 }

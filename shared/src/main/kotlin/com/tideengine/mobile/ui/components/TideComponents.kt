@@ -1,68 +1,47 @@
 package com.tideengine.mobile.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import android.content.Context
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.basic.Button
-import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
-import io.github.suqi8.coui.kmp.basic.HorizontalDivider
-import io.github.suqi8.coui.kmp.basic.Surface
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.basic.TextButton
 import com.tideengine.mobile.api.ApiException
+import com.tideengine.mobile.shared.R
+import io.github.suqi8.coui.kmp.basic.*
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
-/**
- * 品牌 Logo：主色圆形 + 白色「潮」字，登录页 / 连接门禁页 / 启动屏共用，
- * 保证各入口的视觉语言一致。size 是直径 dp，fontSize 是内部字号 sp。
- */
+object TideDefaults {
+    val PageInset = 16.dp
+    val CardGap = 16.dp
+    val TouchHeight = 44.dp
+}
+
 @Composable
-fun TideLogo(size: Int = 72, fontSize: Int = 30) {
+fun TideLogo(modifier: Modifier = Modifier, size: Int = 72) {
     Surface(
-        modifier = Modifier.size(size.dp),
-        shape = CircleShape,
-        color = COUITheme.colorScheme.primary,
-        contentColor = COUITheme.colorScheme.onPrimary,
-        shadowElevation = 2.dp,
+        modifier = modifier.size(size.dp), shape = CircleShape,
+        color = COUITheme.colorScheme.primary, contentColor = COUITheme.colorScheme.onPrimary,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(text = "潮", fontSize = fontSize.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.brand_mark), style = COUITheme.textStyles.headlineL)
         }
     }
 }
 
+/** 表单内容使用统一内边距；偏好行卡片应直接用 CardListGroup 的行内边距。 */
 @Composable
-fun TideCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
+fun TideCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(modifier = modifier.padding(horizontal = TideDefaults.PageInset).padding(bottom = TideDefaults.CardGap).fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -75,16 +54,10 @@ fun TidePrimaryButton(
     onClick: () -> Unit,
 ) {
     Button(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled && !loading,
-        colors = ButtonDefaults.buttonColorsPrimary(),
+        onClick = onClick, modifier = modifier.fillMaxWidth().heightIn(min = TideDefaults.TouchHeight),
+        enabled = enabled && !loading, colors = ButtonDefaults.buttonColorsPrimary(),
     ) {
-        Text(
-            text = if (loading) "处理中…" else text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Text(if (loading) stringResource(R.string.common_processing) else text, style = COUITheme.textStyles.buttonL)
     }
 }
 
@@ -98,187 +71,94 @@ fun TideGhostButton(
 ) {
     val scheme = COUITheme.colorScheme
     TextButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        colors = ButtonDefaults.textButtonColors(
-            color = if (danger) scheme.errorTextBg else scheme.secondaryContainer,
-            textColor = if (danger) scheme.error else scheme.labelOnColor,
-            disabledColor = scheme.cardBackground,
-            disabledTextColor = scheme.disabledNeutral,
-        ),
-        textStyle = COUITheme.textStyles.buttonL.copy(
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        ),
+        text = text, onClick = onClick, modifier = modifier.heightIn(min = TideDefaults.TouchHeight), enabled = enabled,
+        colors = ButtonDefaults.textButtonColorsBorderless(textColor = if (danger) scheme.error else scheme.primary),
+        textStyle = COUITheme.textStyles.buttonM,
     )
 }
 
 @Composable
 fun TideTag(
     text: String,
-    color: Color = COUITheme.colorScheme.labelOnColor,
-    background: Color = COUITheme.colorScheme.containerTheme,
+    modifier: Modifier = Modifier,
+    color: Color = COUITheme.colorScheme.labelSecondary,
+    background: Color = COUITheme.colorScheme.container4,
 ) {
-    Surface(
-        color = background,
-        contentColor = color,
-        shape = RoundedCornerShape(6.dp),
-        shadowElevation = 0.dp,
-    ) {
-        Text(
-            text = text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
-    }
+    TagView(text = text, modifier = modifier, colors = TagViewDefaults.tagViewColors(containerColor = background, contentColor = color))
 }
 
 @Composable
-fun TideDivider() {
-    HorizontalDivider(color = COUITheme.colorScheme.divider)
+fun TideEmptyState(text: String, modifier: Modifier = Modifier) {
+    EmptyState(title = text, modifier = modifier.fillMaxWidth().padding(32.dp), sizeType = EmptyStateSizeType.Small)
 }
 
 @Composable
-fun TideSectionTitle(text: String, trailing: @Composable (RowScope.() -> Unit)? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            color = COUITheme.colorScheme.labelPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        trailing?.invoke(this)
-    }
-}
-
-@Composable
-fun TideEmptyState(text: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 36.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = COUITheme.colorScheme.labelSecondaryVariant,
-            fontSize = 13.sp,
-        )
-    }
-}
-
-@Composable
-fun TideErrorBanner(message: String, onRetry: (() -> Unit)? = null) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(COUITheme.colorScheme.errorTextBg, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = message,
-            color = COUITheme.colorScheme.error,
-            fontSize = 12.sp,
-            modifier = Modifier.weight(1f),
-        )
-        if (onRetry != null) {
-            Spacer(Modifier.width(8.dp))
-            TideGhostButton(text = "重试", onClick = onRetry)
-        }
-    }
-}
-
-@Composable
-fun TideNoticeBanner(message: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(COUITheme.colorScheme.containerTheme, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = message,
-            color = COUITheme.colorScheme.labelOnColor,
-            fontSize = 12.sp,
-        )
-    }
-}
-
-@Composable
-fun TideLoadingRow(text: String = "加载中…") {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 28.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = text,
-            color = COUITheme.colorScheme.labelSecondaryVariant,
-            fontSize = 13.sp,
-        )
-    }
-}
-
-@Composable
-fun TideStatRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = label,
-            color = COUITheme.colorScheme.labelSecondaryVariant,
-            fontSize = 12.sp,
-            modifier = Modifier.width(84.dp),
-        )
-        Text(
-            text = value,
-            color = COUITheme.colorScheme.labelPrimary,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-fun TideFieldLabel(text: String) {
-    Text(
-        text = text,
-        color = COUITheme.colorScheme.labelSecondaryVariant,
-        fontSize = 12.sp,
-        modifier = Modifier.fillMaxWidth(),
+fun TideErrorBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
+    val scheme = COUITheme.colorScheme
+    TopTips(
+        text = message, modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        actionText = if (onRetry != null) stringResource(R.string.common_retry) else null, onAction = onRetry,
+        colors = TopTipsDefaults.topTipsColors(containerColor = scheme.errorTextBg, contentColor = scheme.error),
     )
 }
 
 @Composable
-fun TideVerticalGap(height: Int = 8) {
-    Spacer(Modifier.height(height.dp))
+fun TideNoticeBanner(message: String, modifier: Modifier = Modifier) {
+    TopTips(text = message, modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp))
 }
 
-fun errorText(throwable: Throwable): String = when (throwable) {
-    is ApiException -> if (throwable.isNetworkError) {
-        "无法连接服务器，请检查网络或 API 地址"
-    } else {
-        throwable.message
+@Composable
+fun TideLoadingRow(modifier: Modifier = Modifier, text: String = stringResource(R.string.common_loading)) {
+    Row(modifier.fillMaxWidth().padding(28.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyM)
     }
-
-    else -> throwable.message?.takeIf { it.isNotBlank() } ?: "操作失败，请稍后重试"
 }
 
-/** 服务端返回 ISO 8601；截取到分钟，避免引入时区依赖。 */
+@Composable
+fun TideStatRow(label: String, value: String, modifier: Modifier = Modifier) {
+    BasicComponent(modifier = modifier, title = label, summary = value)
+}
+
+/** 确认弹窗必须放在页面 overlays 中，不能随列表行回收而消失。 */
+@Composable
+fun TideConfirmDialog(
+    show: Boolean,
+    title: String,
+    message: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    destructive: Boolean = true,
+) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    val action = DialogButtonBarAction(confirmText, enabled = !busy, recommended = !destructive, onClick = onConfirm)
+    OverlayDialog(
+        show = show, modifier = modifier, title = title, summary = message,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(), materialStroke = blur != null,
+        onDismissRequest = { if (!busy) onDismiss() },
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(stringResource(R.string.common_cancel), enabled = !busy, onClick = onDismiss),
+            positive = if (destructive) null else action, neutral = if (destructive) action else null,
+        )
+    }
+}
+
+fun errorText(throwable: Throwable, context: Context): String = when (throwable) {
+    is ApiException -> if (throwable.isNetworkError) context.getString(R.string.error_network) else throwable.message
+    is AvatarProcessException -> context.getString(throwable.messageRes)
+    else -> context.getString(R.string.error_operation)
+}
+
 fun formatIsoDate(value: String?): String {
     if (value.isNullOrBlank()) return "—"
-    val normalized = value.replace('T', ' ')
-    return if (normalized.length >= 16) normalized.substring(0, 16) else normalized
+    return runCatching {
+        java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    }.getOrDefault(value.replace('T', ' ').take(16))
 }

@@ -101,14 +101,40 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
   `server/src/release/`
 - COUI 主题：跟随系统浅色 / 深色，底部导航、卡片、开关、输入框均为 COUI 组件
 
+## COUI 界面适配
+
+所有现有安卓入口使用固定版本 COUI 2.1.0：连接页、启动状态、登录与协议展示、
+任务、游戏账号与任务开关、日志、个人中心、资料编辑、更新门禁及游戏 WebView 外壳。
+统一入口主题覆盖连接与更新阶段，跟随系统浅色/深色；Android 13 以下关闭材质模糊，
+使用主题实底。暗色浮动导航保持实底，避免正文与导航标签重叠。
+
+- 每个页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
+  coui-nav 提供页面过渡、系统返回和侧滑返回。
+- 偏好卡片使用 CardListGroup、BasicComponent、ArrowPreference、SwitchPreference，
+  外边距与卡片间距统一 16dp；长内容可滚动，按钮点击高度至少 44dp。
+- 手机使用单个浮动导航，列表末端预留导航空间；宽度至少 840dp，或宽度至少 600dp
+  的横屏窗口，使用 NavigationRail 和固定小顶栏，列表居中且最大宽度 840dp。
+- 解绑、退出登录、恢复头像使用标准 COUI 确认弹窗；可选更新使用标准 COUI 更新弹窗，
+  下载中显示确定性进度，可隐藏后后台继续下载；强制更新保持门禁并允许滚动查看发布说明。
+- 控件文案放在 shared/src/main/res/values（英文）与 values-zh（中文）。项目为
+  Android-only library，因此使用 Android stringResource；内置协议正文和服务端返回
+  的任务名、说明及错误仍沿用原始内容。
+- 密码只保留在页面内存，不写入 rememberSaveable。游戏页面继续使用原有 WebView，
+  只替换原生导航和加载状态；未增加游戏多窗口能力。
+
+GitHub Actions 的 build job 执行 debug APK 构建与 shared、nativeBridge、androidApp
+三个模块的 lintDebug，并上传 APK 和 lint 报告。手动运行 protect=none 会同时生成
+签名 release APK 并校验签名；构建成功不代表已完成真机交互验收。
+
+真机验收范围：浅色/深色、手机/平板/横屏、大字体与键盘避让、登录与协议返回、
+任务执行与开关、解绑确认、头像选图与恢复、资料侧滑返回、更新下载/安装和游戏容器。
+
 ## 未实现 / 待验证
 
-- **迁移尚未通过云端编译验证**：AGP 9.3.1、Kotlin 2.4.21、COUI 1.1.0 的组合
-  需要以 GitHub Actions 首次构建结果为准。
 - 多开管理器目前是单账号单 WebView；Web 端的网格布局、分组、多窗口坐标同步、
   静音/全屏拦截尚未迁移。
 - 注册、Gitea 登录、任务创建/编辑、登录会话管理未做界面。
-- 平板/横屏布局、无障碍语义未完善。
+- 响应式布局已支持手机浮动导航和宽屏侧栏；大字体、分屏和无障碍读屏仍需真机验收。
 - 未编写单元测试；`shared` 的纯函数后续补 Kotlin 测试。
 - `androidApp` release 暂时关闭 R8，确认 COUI / Compose 资源不被裁剪后再开启。
 - Manifest 开启 `usesCleartextTraffic` 以兼容可能的内网 http 服务；生产应改为
