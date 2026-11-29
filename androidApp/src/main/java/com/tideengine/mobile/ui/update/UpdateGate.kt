@@ -1,7 +1,7 @@
 package com.tideengine.mobile.ui.update
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -75,13 +75,17 @@ private fun ForceUpdatePage(status: UpdateStatus, onInstall: () -> Unit, onDownl
 private fun OptionalUpdateDialog(status: UpdateStatus, onDownload: () -> Unit, onInstall: () -> Unit, onDismiss: () -> Unit, onRetry: () -> Unit) {
     val blur = panelBlur(MaterialBlurDefaults::dialog)
     val downloading = status.stage == UpdateStage.DOWNLOADING
+    var downloadHidden by remember(status.release?.versionCode) { mutableStateOf(false) }
+
+    // 下载中的隐藏只改变展示，不能清空运行时仍需使用的版本与安装包元数据。
+    val dismiss = { if (downloading) downloadHidden = true else onDismiss() }
     val actionText = stringResource(when (status.stage) {
         UpdateStage.READY -> R.string.update_install
         UpdateStage.FAILED -> R.string.common_retry
         else -> R.string.update_download
     })
     OverlayDialog(
-        show = !status.forced && status.stage in OPTIONAL_STAGES,
+        show = !status.forced && status.stage in OPTIONAL_STAGES && !(downloading && downloadHidden),
         title = stringResource(when (status.stage) {
             UpdateStage.READY -> R.string.update_ready
             UpdateStage.FAILED -> R.string.update_failed
@@ -92,13 +96,13 @@ private fun OptionalUpdateDialog(status: UpdateStatus, onDownload: () -> Unit, o
             else status.release?.versionName.orEmpty(),
         backgroundModifier = blur?.backgroundModifier ?: Modifier,
         backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(), materialStroke = blur != null,
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         customContent = if (downloading) {{
             LinearProgressIndicator(progress = status.progressPercent / 100f, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         }} else null,
     ) {
         DialogButtonBar(
-            negative = DialogButtonBarAction(stringResource(if (downloading) R.string.update_hide else R.string.update_later), onClick = onDismiss),
+            negative = DialogButtonBarAction(stringResource(if (downloading) R.string.update_hide else R.string.update_later), onClick = dismiss),
             positive = if (downloading) null else DialogButtonBarAction(actionText, recommended = true, onClick = {
                 when (status.stage) {
                     UpdateStage.READY -> onInstall()
