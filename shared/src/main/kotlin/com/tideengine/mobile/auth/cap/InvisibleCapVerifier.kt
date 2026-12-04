@@ -42,6 +42,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 private const val BRIDGE_NAME = "CapBridge"
 
@@ -63,8 +65,9 @@ internal class InvisibleCapVerifier {
         activeView?.let(::release)
     }
 
-    suspend fun verify(baseUrl: String): String = withContext(Dispatchers.Main.immediate) {
+    suspend fun verify(baseUrl: String, identifier: String): String = withContext(Dispatchers.Main.immediate) {
         mutex.withLock {
+            require(identifier.isNotBlank() && identifier.length <= 160)
             val policy = CapOriginPolicy(baseUrl)
             check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
             val parent = checkNotNull(container)
@@ -80,13 +83,20 @@ internal class InvisibleCapVerifier {
                     view = webView
                     activeView = webView
                     WebViewCompat.addWebMessageListener(webView, BRIDGE_NAME, setOf(policy.origin)) {
-                            sourceView, message, sourceOrigin, isMainFrame, _ ->
+                            sourceView, message, sourceOrigin, isMainFrame, reply ->
                         if (sourceView !== activeView || !isMainFrame ||
                             !policy.matchesOrigin(sourceOrigin.toString()) || sourceView.url != targetUrl ||
                             message.type != WebMessageCompat.TYPE_STRING || !result.isActive
                         ) return@addWebMessageListener
                         val raw = message.data ?: return@addWebMessageListener
                         when (val payload = parseCapMessage(raw, requestId)) {
+                            CapBridgeResult.Ready -> reply.postMessage(buildJsonObject {
+                                put("version", 1)
+                                put("id", requestId)
+                                put("action", "login")
+                                put("subject", identifier)
+                                put("client", "android")
+                            }.toString())
                             is CapBridgeResult.Solved -> result.complete(payload.token)
                             CapBridgeResult.Failed -> fail(result)
                             null -> Unit
@@ -188,7 +198,7 @@ internal class InvisibleCapVerifier {
                 handler.cancel()
                 fail(result)
             }
-            override fun onReceivedClientCertRequest(request: ClientCertRequest) {
+            override fun onReceivedClientCertRequest(view: WebView, request: ClientCertRequest) {
                 request.cancel()
                 fail(result)
             }

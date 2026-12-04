@@ -12,6 +12,7 @@ class CapBridgeProtocolTest {
     fun acceptsOnlyTheCurrentRequestAndValidToken() {
         val message = """{"version":1,"id":"$id","type":"solved","token":"$token"}"""
         assertEquals(CapBridgeResult.Solved(token), parseCapMessage(message, id))
+        assertEquals(CapBridgeResult.Ready, parseCapMessage("""{"version":1,"id":"$id","type":"ready"}""", id))
         assertNull(parseCapMessage(message, "another-request"))
         assertEquals(CapBridgeResult.Failed, parseCapMessage(message.replace(token, "forged"), id))
     }

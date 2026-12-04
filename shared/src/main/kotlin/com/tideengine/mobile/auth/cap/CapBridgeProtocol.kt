@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
 internal sealed interface CapBridgeResult {
+    data object Ready : CapBridgeResult
     data class Solved(val token: String) : CapBridgeResult
     data object Failed : CapBridgeResult
 }
@@ -19,6 +20,7 @@ internal fun parseCapMessage(raw: String, requestId: String): CapBridgeResult? {
     fun stringField(key: String): String? = (payload[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     if (stringField("id") != requestId) return null
     return when (stringField("type")) {
+        "ready" -> CapBridgeResult.Ready
         "solved" -> {
             val token = stringField("token") ?: return CapBridgeResult.Failed
             if (Regex("[a-f0-9]{16}:[a-f0-9]{30}").matches(token)) CapBridgeResult.Solved(token) else CapBridgeResult.Failed

@@ -157,6 +157,9 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
   H5 使用官方 invisible 模式，widget 和 WASM 随站点构建，不走外部 CDN。
 - 登录时读取 `/api/auth/options` 的 `capEnabled`；启用时先无感求解再提交登录，
   每次登录尝试使用新挑战和令牌，失败不复用。旧服务端或显式关闭 CAP 时不创建 WebView。
+- H5 加载后先发送 ready，经已校验来源的原生 reply 通道获得登录用途和账号标识，
+  账号不写入 URL；后端把令牌绑定到用途与账号摘要，TTL 为 120 秒。移动端使用 12 bit
+  目标前缀，挑战补偿限流为每 IP 每分钟五次；业务另按 IP 和账号标识限制。
 - 只启用 JavaScript、DOM Storage 与普通网络请求；关闭文件/内容访问、混合内容、
   地理位置、自动播放与弹窗，拒绝相机/麦克风等权限、文件选择、下载及 JS 对话框。
 - 只使用 AndroidX `WebViewCompat.addWebMessageListener`，不降级到

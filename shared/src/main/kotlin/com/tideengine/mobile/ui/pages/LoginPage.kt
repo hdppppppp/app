@@ -98,7 +98,7 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
         scope.launch {
             try {
                 val capToken = if (ServiceLocator.auth.options().capEnabled) {
-                    capVerifier.verify(ServiceLocator.apiBaseUrl)
+                    capVerifier.verify(ServiceLocator.apiBaseUrl, account)
                 } else null
                 val response = ServiceLocator.auth.login(account, password, rememberMe, capToken)
                 onAuthenticated(response.user)
