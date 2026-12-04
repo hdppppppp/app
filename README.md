@@ -89,6 +89,9 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 ## 已实现
 
 - 登录（用户名/邮箱 + 密码）、Token 使用 Android Keystore AES-256-GCM 加密保存
+- 密码登录支持 CAP 无感验证：1dp、alpha 0.01、无触摸和辅助功能焦点的 WebView
+  加载当前 HTTPS 服务端的 `/cap-embed.html`，不显示验证码、网页或验证弹窗；
+  只在现有登录按钮 loading 内完成，结果通过一次性 `capToken` 提交给后端
 - 会话恢复：启动读取 `/api/auth/me`，401 自动回到登录页
 - 局域网服务发现：启动自动探测服务端（记忆地址 → UDP 广播 → 子网扫描 → 构建期默认值），
   探测中显示连接页并支持手动输入地址，命中后持久化；热更新检查延后到地址就绪
@@ -125,7 +128,7 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 - 密码只保留在页面内存，不写入 rememberSaveable。游戏页面继续使用原有 WebView，
   只替换原生导航和加载状态；未增加游戏多窗口能力。
 
-GitHub Actions 的 build job 执行 debug APK 构建与 shared、nativeBridge、androidApp
+GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 shared、nativeBridge、androidApp
 三个模块的 lintDebug，并上传 APK 和 lint 报告。手动运行 protect=none 会同时生成
 签名 release APK 并校验签名；构建成功不代表已完成真机交互验收。
 
@@ -138,7 +141,7 @@ GitHub Actions 的 build job 执行 debug APK 构建与 shared、nativeBridge、
   静音/全屏拦截尚未迁移。
 - 注册、Gitea 登录、任务创建/编辑、登录会话管理未做界面。
 - 响应式布局已支持手机浮动导航和宽屏侧栏；大字体、分屏和无障碍读屏仍需真机验收。
-- 未编写单元测试；`shared` 的纯函数后续补 Kotlin 测试。
+- `shared` 已有 CAP HTTPS 来源与资源白名单单元测试；其他业务纯函数后续补 Kotlin 测试。
 - `androidApp` release 暂时关闭 R8，确认 COUI / Compose 资源不被裁剪后再开启。
 - Manifest 开启 `usesCleartextTraffic` 以兼容可能的内网 http 服务；生产应改为
   `network_security_config` 白名单。
@@ -146,6 +149,29 @@ GitHub Actions 的 build job 执行 debug APK 构建与 shared、nativeBridge、
   上游 KMP/Ktor 兼容问题未关闭。
 
 ## 安全
+
+### CAP 隐藏验证容器
+
+- 服务端需部署主仓 CAP 接入版本及用户端多入口构建，提供 HTTPS
+  `/cap-embed.html`、`/assets/*` 与 `/api/auth/cap/challenge`、`/api/auth/cap/redeem`。
+  H5 使用官方 invisible 模式，widget 和 WASM 随站点构建，不走外部 CDN。
+- 登录时读取 `/api/auth/options` 的 `capEnabled`；启用时先无感求解再提交登录，
+  每次登录尝试使用新挑战和令牌，失败不复用。旧服务端或显式关闭 CAP 时不创建 WebView。
+- H5 加载后先发送 ready，经已校验来源的原生 reply 通道获得登录用途和账号标识，
+  账号不写入 URL；后端把令牌绑定到用途与账号摘要，TTL 为 120 秒。移动端使用 12 bit
+  目标前缀，挑战补偿限流为每 IP 每分钟五次；业务另按 IP 和账号标识限制。
+- 只启用 JavaScript、DOM Storage 与普通网络请求；关闭文件/内容访问、混合内容、
+  地理位置、自动播放与弹窗，拒绝相机/麦克风等权限、文件选择、下载及 JS 对话框。
+- 只使用 AndroidX `WebViewCompat.addWebMessageListener`，不降级到
+  `addJavascriptInterface`。桥接规则只包含当前服务端精确 HTTPS 源（含端口），
+  回调同时校验主框架、页面 URL、随机请求 ID、协议版本及令牌格式；令牌只存在当前请求内存。
+- WebView 禁止所有页面导航，只允许加载验证页、同源打包脚本/CSS/WASM 与两条 CAP POST；
+  H5 CSP 进一步限制脚本、Worker 和请求源。证书错误与客户端证书请求一律取消。
+- 1dp 容器保持挂载、VISIBLE 且不为 GONE，不占用焦点、不弹出窗口；60 秒超时、退出登录页、
+  取消协程或渲染进程退出后销毁 WebView、移除消息桥并终止 Worker。
+- CAP 开启时必须使用 HTTPS 服务地址。局域网 HTTP 只在服务端显式关闭 CAP 时兼容，
+  不对 HTTP、过旧 WebView 或验证失败自动放行；登录失败沿用原表单错误，不显示验证码内容。
+  云端单元测试与 lint 不代表完成厂商 WebView、省电策略或真机端到端验收。
 
 - 不提交 `.env`、token、Bin、LoginBuffer、密码、抓包数据。
 - Bin 只在内存中使用，不写入磁盘；`GameManagerActivity` 销毁后即释放。

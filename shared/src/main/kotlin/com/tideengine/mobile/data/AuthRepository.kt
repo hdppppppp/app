@@ -16,8 +16,8 @@ import com.tideengine.mobile.auth.TokenStorage
 class AuthRepository(private val api: ApiClient) {
     suspend fun options(): AuthOptions = api.get("/api/auth/options")
 
-    suspend fun login(identifier: String, password: String, rememberMe: Boolean = false): AuthResponse {
-        val request = LoginRequest(identifier = identifier, password = password, rememberMe = rememberMe)
+    suspend fun login(identifier: String, password: String, rememberMe: Boolean = false, capToken: String? = null): AuthResponse {
+        val request = LoginRequest(identifier = identifier, password = password, rememberMe = rememberMe, capToken = capToken)
         val response: AuthResponse = api.postJson("/api/auth/login", request)
         TokenStorage.save(response.accessToken)
         rememberAccount(response.user, response.accessToken)
