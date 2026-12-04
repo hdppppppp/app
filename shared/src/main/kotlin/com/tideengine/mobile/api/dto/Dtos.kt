@@ -140,6 +140,7 @@ data class LoginRequest(
     val identifier: String,
     val password: String,
     val rememberMe: Boolean = false,
+    val capToken: String? = null,
 )
 
 @Serializable
@@ -147,6 +148,7 @@ data class AuthOptions(
     val allowRegistration: Boolean = false,
     val defaultRole: UserRole = UserRole.Viewer,
     val giteaEnabled: Boolean = false,
+    val capEnabled: Boolean = false,
 )
 
 @Serializable

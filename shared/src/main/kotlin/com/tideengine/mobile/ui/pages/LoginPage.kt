@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.dto.PublicUser
+import com.tideengine.mobile.auth.cap.InvisibleCapHost
+import com.tideengine.mobile.auth.cap.InvisibleCapVerifier
 import com.tideengine.mobile.ui.components.TideLogo
 import com.tideengine.mobile.ui.components.TidePrimaryButton
 import com.tideengine.mobile.ui.components.errorText
@@ -72,6 +74,7 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
     val scheme = COUITheme.colorScheme
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val capVerifier = remember { InvisibleCapVerifier() }
 
     // InputView 只接收纯 String，状态随之简化（不再需要 TextFieldValue.Saver）
     var identifier by rememberSaveable { mutableStateOf("") }
@@ -94,7 +97,10 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
         error = null
         scope.launch {
             try {
-                val response = ServiceLocator.auth.login(account, password, rememberMe)
+                val capToken = if (ServiceLocator.auth.options().capEnabled) {
+                    capVerifier.verify(ServiceLocator.apiBaseUrl)
+                } else null
+                val response = ServiceLocator.auth.login(account, password, rememberMe, capToken)
                 onAuthenticated(response.user)
             } catch (throwable: Throwable) {
                 if (throwable is CancellationException) throw throwable
@@ -116,6 +122,7 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
     BackHandler(enabled = sheetVisible) { sheetVisible = false }
     CouiPageScaffold(title = stringResource(R.string.app_name), modifier = modifier, wide = isWideWindow()) { page ->
     Box(modifier = Modifier.fillMaxSize()) {
+        InvisibleCapHost(capVerifier)
         Box(
             modifier = Modifier
                 .fillMaxSize()
