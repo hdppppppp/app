@@ -10,16 +10,49 @@ data class RegisterRequest(
     val displayName: String,
     val password: String,
     val emailCode: String,
+    val capToken: String? = null,
 )
 
 @Serializable
-data class EmailCodeRequest(val email: String)
+data class EmailCodeRequest(
+    val email: String,
+    val nextCaptchaToken: String? = null,
+)
 
 @Serializable
 data class EmailCodeResponse(
     val success: Boolean = false,
     val expiresIn: Int = 0,
     val cooldown: Int = 0,
+)
+
+@Serializable
+data class NextCaptchaChallengeRequest(
+    val action: String = "email_code",
+    val email: String,
+)
+
+@Serializable
+data class NextCaptchaTrackPoint(
+    val x: Double,
+    val y: Double,
+    val t: Long,
+)
+
+@Serializable
+data class NextCaptchaTrackInput(
+    val input: String,
+    val durationMs: Long,
+    val points: List<NextCaptchaTrackPoint>,
+)
+
+@Serializable
+data class NextCaptchaVerifyRequest(
+    val challengeId: String,
+    val x: Double,
+    val y: Double = 0.0,
+    val track: NextCaptchaTrackInput,
+    val capToken: String? = null,
 )
 
 @Serializable

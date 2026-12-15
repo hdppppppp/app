@@ -104,7 +104,7 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Build and lint debug APK
-        run: gradle :androidApp:assembleDebug :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+        run: gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
 
       - name: Upload Android lint reports
         if: always()

@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.coui.icons)
     implementation(libs.coui.blur)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.webkit)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
@@ -50,4 +51,5 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
+    testImplementation(kotlin("test-junit"))
 }
