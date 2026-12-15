@@ -31,8 +31,8 @@ class TideApplication : Application() {
         // ① 尽早加载已安装补丁，晚于第一次业务调用就白打了；
         // ② 创建管理器并把 ① 的返回值传给 initialPatchVersion，避免启动时
         //    已加载的补丁被误判成「有新补丁」再下载一遍；
-        // ③ 启动后检查一次更新，静默失败不打扰用户 —— 但必须等服务端地址
-        //    探测就绪后再发起（onReady 回调），否则检查会打到构建期兜底地址。
+        // ③ 启动后立即检查一次更新，静默失败不打扰用户。热更新服务器与业务 API
+        //    相互独立，检查不等待局域网服务发现完成，否则离线或探测失败会拖住更新。
         activePatchVersion = HotUpdate.installPatches(this)
         hotUpdate = HotUpdate.create(this, TideUpdateHost(this), initialPatchVersion = activePatchVersion)
         // 地址与发现模式共用一份 SharedPreferences 实现（同一实例同时满足
@@ -43,9 +43,10 @@ class TideApplication : Application() {
             store = serverAddressStore,
             modeStore = serverAddressStore,
             networkLock = MulticastNetworkLock(this),
-            onReady = { hotUpdate.launchCheck() },
+            onReady = {},
         )
         serverConnect.start()
+        hotUpdate.launchCheck()
     }
 }
 

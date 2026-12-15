@@ -29,6 +29,7 @@ import kotlinx.serialization.Serializable
 private sealed interface ProfileRoute : NavKey {
     @Serializable data object Overview : ProfileRoute
     @Serializable data object Edit : ProfileRoute
+    @Serializable data object Mail : ProfileRoute
 }
 
 @Composable
@@ -54,10 +55,14 @@ fun ProfileTab(
                 otherAccounts = otherAccounts, switching = switching, onAddAccount = onAddAccount,
                 onSwitchAccount = onSwitchAccount, bottomPadding = bottomPadding,
                 onEdit = { if (stack.lastOrNull() != ProfileRoute.Edit) stack.add(ProfileRoute.Edit) },
+                onOpenMail = { if (stack.lastOrNull() != ProfileRoute.Mail) stack.add(ProfileRoute.Mail) },
             )
         }
         entry<ProfileRoute.Edit> {
             EditProfilePage(user, onUserUpdated, onSessionExpired, onBack = { stack.removeLastOrNull() })
+        }
+        entry<ProfileRoute.Mail> {
+            RewardsPage(onBack = { stack.removeLastOrNull() }, onSessionExpired = onSessionExpired)
         }
     }
 }
@@ -73,6 +78,7 @@ private fun ProfileOverview(
     onSwitchAccount: (SavedAccount) -> Unit,
     bottomPadding: Dp,
     onEdit: () -> Unit,
+    onOpenMail: () -> Unit,
 ) {
     val scheme = COUITheme.colorScheme
     val resources = LocalResources.current
@@ -136,6 +142,7 @@ private fun ProfileOverview(
                         )
                     }
                     item { BasicComponent(title = stringResource(R.string.profile_email), summary = user.email) }
+                    item { ArrowPreference(title = stringResource(R.string.profile_mail), onClick = onOpenMail) }
                     item { ArrowPreference(title = stringResource(R.string.profile_edit), onClick = onEdit) }
                 }
             }

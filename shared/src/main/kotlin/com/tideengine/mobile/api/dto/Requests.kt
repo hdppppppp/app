@@ -82,3 +82,16 @@ data class UpdateTaskSwitchRequest(
     val schedule: JsonObject? = null,
     val handlerParams: JsonObject? = null,
 )
+
+@Serializable
+data class AccountActivationRequest(
+    val gameAccountId: String,
+    val code: String,
+)
+
+@Serializable
+data class UpdateTaskRequest(
+    val id: String,
+    val handlerType: String? = null,
+    val handlerParams: JsonObject? = null,
+)

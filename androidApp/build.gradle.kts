@@ -12,6 +12,8 @@ plugins {
 }
 
 val apiBaseUrl = providers.gradleProperty("tideApiBaseUrl").get()
+// 独立热更新服务器地址；未配置时构建为空串，客户端跳过更新检查。
+val updateBaseUrl = providers.gradleProperty("tideUpdateBaseUrl").orElse("").get()
 
 // 发布签名只从环境变量读取，密钥与密码不进仓库。
 val releaseStorePath = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -37,6 +39,7 @@ android {
         versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "UPDATE_BASE_URL", "\"$updateBaseUrl\"")
     }
 
     buildFeatures {
