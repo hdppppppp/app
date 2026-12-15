@@ -16,6 +16,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.GameAccountDto
+import com.tideengine.mobile.api.dto.GameAccountEntitlementStatus
 import com.tideengine.mobile.api.dto.TaskSwitchDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -34,6 +35,9 @@ fun AccountsTab(
     var loading by remember { mutableStateOf(true) }
     var busyKey by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<String?>(null) }
+    var activationAccountId by remember { mutableStateOf<String?>(null) }
+    var activationCode by remember { mutableStateOf("") }
+    var activationError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val resources = LocalResources.current
@@ -96,6 +100,39 @@ fun AccountsTab(
         }
     }
 
+    fun redeem(account: GameAccountDto) {
+        if (busyKey != null) return
+        val code = activationCode.trim()
+        if (code.length !in 20..80) {
+            activationError = resources.getString(R.string.accounts_activation_invalid)
+            return
+        }
+        busyKey = "activation:${account.id}"
+        activationError = null
+        notice = null
+        scope.launch {
+            try {
+                val result = ServiceLocator.gameAccounts.redeem(account.id, code)
+                accounts = accounts.map {
+                    if (it.id == account.id) it.copy(entitlement = result.entitlement) else it
+                }
+                activationAccountId = null
+                activationCode = ""
+                notice = resources.getString(R.string.accounts_activation_success, account.nickname)
+            } catch (throwable: Throwable) {
+                if (throwable is CancellationException) throw throwable
+                if (throwable is ApiException && throwable.isUnauthorized) {
+                    activationAccountId = null
+                    onSessionExpired()
+                } else {
+                    activationError = errorText(throwable, resources)
+                }
+            } finally {
+                busyKey = null
+            }
+        }
+    }
+
     fun toggleSwitch(account: GameAccountDto, item: TaskSwitchDto) {
         if (busyKey != null) return
         val key = "${account.id}:${item.handlerType}"
@@ -131,6 +168,29 @@ fun AccountsTab(
                 confirmText = stringResource(R.string.accounts_unbind), busy = busyKey != null,
                 onConfirm = { account?.let { remove(it) } }, onDismiss = { pendingRemove = null },
             )
+            val activationAccount = accounts.find { it.id == activationAccountId }
+            TideInputDialog(
+                show = activationAccount != null,
+                title = stringResource(
+                    if (activationAccount?.entitlement?.status == GameAccountEntitlementStatus.Active) {
+                        R.string.accounts_activation_renew
+                    } else {
+                        R.string.accounts_activation_title
+                    },
+                ),
+                message = stringResource(R.string.accounts_activation_message),
+                inputTitle = stringResource(R.string.accounts_activation_code),
+                value = activationCode, onValueChange = { activationCode = it },
+                confirmText = stringResource(R.string.accounts_activation_confirm),
+                onConfirm = { activationAccount?.let { redeem(it) } },
+                onDismiss = {
+                    activationAccountId = null
+                    activationCode = ""
+                    activationError = null
+                },
+                busy = activationAccount != null && busyKey == "activation:${activationAccount.id}",
+                error = activationError,
+            )
         },
     ) {
         if (loading) item { TideLoadingRow(text = stringResource(R.string.accounts_loading)) }
@@ -142,6 +202,13 @@ fun AccountsTab(
                 account, switchesByAccount[account.id].orEmpty(), busy = busyKey != null,
                 onSetPrimary = { setPrimary(account) }, onAskRemove = { pendingRemove = account.id },
                 onToggleSwitch = { toggleSwitch(account, it) }, onOpenManager = { onOpenManager(account.id) },
+                onAskActivate = {
+                    if (busyKey == null) {
+                        activationAccountId = account.id
+                        activationCode = ""
+                        activationError = null
+                    }
+                },
             )
         }
     }
@@ -156,7 +223,18 @@ private fun AccountCard(
     onAskRemove: () -> Unit,
     onToggleSwitch: (TaskSwitchDto) -> Unit,
     onOpenManager: () -> Unit,
+    onAskActivate: () -> Unit,
 ) {
+    val entitlementStatus = account.entitlement?.status
+    val entitlementSummary = when (entitlementStatus) {
+        GameAccountEntitlementStatus.Active -> account.entitlement?.expiresAt?.let {
+            stringResource(R.string.accounts_entitlement_active_until, formatIsoDate(it))
+        } ?: stringResource(R.string.accounts_entitlement_active)
+        GameAccountEntitlementStatus.Expired -> account.entitlement?.expiresAt?.let {
+            stringResource(R.string.accounts_entitlement_expired_at, formatIsoDate(it))
+        } ?: stringResource(R.string.accounts_entitlement_expired)
+        GameAccountEntitlementStatus.Inactive, null -> stringResource(R.string.accounts_entitlement_inactive)
+    }
     PreferenceCategory(title = account.nickname)
     Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         CardListGroup {
@@ -168,6 +246,19 @@ private fun AccountCard(
             }
             item { BasicComponent(title = stringResource(R.string.accounts_role_id), summary = account.roleId) }
             item { BasicComponent(title = stringResource(R.string.accounts_bound_at), summary = formatIsoDate(account.boundAt)) }
+            item { BasicComponent(title = stringResource(R.string.accounts_entitlement), summary = entitlementSummary) }
+            item {
+                BasicComponent(
+                    title = stringResource(
+                        if (entitlementStatus == GameAccountEntitlementStatus.Active) {
+                            R.string.accounts_activation_renew
+                        } else {
+                            R.string.accounts_activation_title
+                        },
+                    ),
+                    enabled = !busy, onClick = onAskActivate,
+                )
+            }
             item { ArrowPreference(title = stringResource(R.string.accounts_open_game), enabled = !busy, onClick = onOpenManager) }
             if (!account.isPrimary) item {
                 BasicComponent(title = stringResource(R.string.accounts_set_primary), enabled = !busy, onClick = onSetPrimary)

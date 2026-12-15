@@ -70,8 +70,12 @@ gradle wrapper --gradle-version 9.6.1
 5. **手动输入**：探测中的界面始终提供「手动指定服务地址」，支持 `IP:端口`
    或完整 http(s) 地址，验证通过后保存。
 
-探测发生在登录与热更新检查之前：业务 API 与热更新端点（同源）都会用探测
-出的地址。协议细节见主仓 Wiki「移动端局域网服务发现」。服务端需同时托管
+探测只决定业务 API 与登录使用的地址。热更新服务与业务 API 相互独立：客户端读取
+构建期 `tideUpdateBaseUrl`（写入 `BuildConfig.UPDATE_BASE_URL`），在 `Application`
+启动时立即检查，不等待局域网探测完成，也不会向业务服务请求已移除的
+`/api/v1/app/bootstrap`。未配置热更新地址时跳过检查。
+
+业务服务协议细节见主仓 Wiki「移动端局域网服务发现」。服务端需同时托管
 Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 
 ### 安全边界与公共网络模式
@@ -84,27 +88,29 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 - **候选硬上限**：UDP 应答候选 ≤ 8、验证数量 UDP ≤ 5 / 扫描 ≤ 8，应答里的
   name / version 截断展示——假应答洪泛最多造成有界的启动延迟，不会无界膨胀。
 
-构建时仍可通过 `-PtideApiBaseUrl=http://192.168.1.10:3100` 覆盖默认兜底地址。
+构建时仍可通过 `-PtideApiBaseUrl=http://192.168.1.10:3100` 覆盖业务默认兜底地址；
+热更新地址使用独立的 `-PtideUpdateBaseUrl=https://...`，两者不能混用。
 
 ## 已实现
 
-- 登录（用户名/邮箱 + 密码）、Token 使用 Android Keystore AES-256-GCM 加密保存
-- 密码登录支持 CAP 无感验证：1dp、alpha 0.01、无触摸和辅助功能焦点的 WebView
+- 登录（用户名/邮箱 + 密码）、注册、邮箱验证码、Token 使用 Android Keystore AES-256-GCM 加密保存
+- 密码登录与邮箱验证码支持 CAP 无感验证及滑块兜底：1dp、alpha 0.01、无触摸和辅助功能焦点的 WebView
   加载当前 HTTPS 服务端的 `/cap-embed.html`，不显示验证码、网页或验证弹窗；
-  只在现有登录按钮 loading 内完成，结果通过一次性 `capToken` 提交给后端
+  只在现有按钮 loading 内完成，结果通过一次性 `capToken` / `nextCaptchaToken` 提交给后端
 - 会话恢复：启动读取 `/api/auth/me`，401 自动回到登录页
 - 局域网服务发现：启动自动探测服务端（记忆地址 → UDP 广播 → 子网扫描 → 构建期默认值），
-  探测中显示连接页并支持手动输入地址，命中后持久化；热更新检查延后到地址就绪
+  探测中显示连接页并支持手动输入地址，命中后持久化
 - 用户头像：我的页显示服务端头像（加载失败回退首字母）、本地选图（系统照片选择器，
   无需存储权限）后居中裁切为 256×256 JPEG 上传 / 恢复默认，与 Web 端能力一致
-- 任务列表、启用/停用、立即执行
-- 游戏账号列表、设为默认、解绑（二次确认）、账号任务开关
+- 任务列表、启用/停用、立即执行；`seven_day_reward` 任务支持切换 `dryRun` 参数
+- 游戏账号列表、设为默认、解绑（二次确认）、账号任务开关；展示账号服务有效期并支持
+  激活码激活 / 续期
+- 站内邮件：查看站内奖励、发放与领取状态、邮件通知结果，并手动领取可领取奖励
 - 操作日志列表
 - 修改密码、退出登录
 - 单账号游戏容器：拉取 Bin 后注入 WebView localStorage，再加载 `/game/game.html`
-- 热更新：启动检查 `/api/v1/app/bootstrap`，支持整包升级（下载断点续传 + sha256 校验 +
-  系统安装器）、DEX 方法级热修补丁（即时生效 + 自愈回滚）与远程配置；服务端见主仓
-  `server/src/release/`
+- 热更新：启动时检查独立热更新服务器的 `/api/v1/app/bootstrap`，支持整包升级（下载断点续传 +
+  sha256 校验 + 系统安装器）、DEX 方法级热修补丁（即时生效 + 自愈回滚）与远程配置
 - COUI 主题：跟随系统浅色 / 深色，底部导航、卡片、开关、输入框均为 COUI 组件
 
 ## COUI 界面适配
@@ -139,7 +145,7 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 
 - 多开管理器目前是单账号单 WebView；Web 端的网格布局、分组、多窗口坐标同步、
   静音/全屏拦截尚未迁移。
-- 注册、Gitea 登录、任务创建/编辑、登录会话管理未做界面。
+- Gitea 登录、任务创建/编辑、登录会话管理未做界面。
 - 响应式布局已支持手机浮动导航和宽屏侧栏；大字体、分屏和无障碍读屏仍需真机验收。
 - `shared` 已有 CAP HTTPS 来源与资源白名单单元测试；其他业务纯函数后续补 Kotlin 测试。
 - `androidApp` release 暂时关闭 R8，确认 COUI / Compose 资源不被裁剪后再开启。
@@ -204,8 +210,10 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
   不插桩 —— Compose 可组合函数不能在入口提前 return，界面 bug 必须发整包。
 - 补丁只能替换已存在的方法实现，不能新增类/字段；补丁与宿主 versionCode 强绑定。
 
-服务端配套接口在主仓 `server/src/release/`（`/api/v1/app/bootstrap`、APK/补丁下载、
-管理员发布/放量/抬下限），版本判定协议与上游 `hotupdate-node` SDK 三方对齐。
+热更新服务由独立服务器提供，Tide Engine 主仓已移除移动端 bootstrap、APK/补丁分发与
+管理接口。本 App 通过 `tideUpdateBaseUrl`（`BuildConfig.UPDATE_BASE_URL`）配置热更新
+服务根地址，接口与版本判定协议仍与 `hotupdate` 模块一致；未配置时启动检查会安全跳过，
+手动检查提示「尚未配置更新服务」。
 
 ## 云端构建
 

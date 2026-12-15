@@ -18,8 +18,13 @@ import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.TaskDto
 import com.tideengine.mobile.api.dto.TaskExecutionStatus
 import com.tideengine.mobile.api.dto.TaskScheduleType
+import com.tideengine.mobile.api.dto.UpdateTaskRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Composable
 fun TasksTab(
@@ -75,6 +80,31 @@ fun TasksTab(
         }
     }
 
+    fun setDryRun(task: TaskDto, dryRun: Boolean) {
+        if (busyId != null) return
+        busyId = task.id
+        error = null
+        notice = null
+        scope.launch {
+            try {
+                val updated = ServiceLocator.tasks.update(
+                    task.id,
+                    UpdateTaskRequest(
+                        id = task.id,
+                        handlerType = "seven_day_reward",
+                        handlerParams = buildJsonObject { put("dryRun", dryRun) },
+                    ),
+                )
+                tasks = tasks.map { if (it.id == task.id) updated else it }
+                notice = resources.getString(R.string.tasks_seven_day_dry_run_updated, task.name)
+            } catch (throwable: Throwable) {
+                handleFailure(throwable)
+            } finally {
+                busyId = null
+            }
+        }
+    }
+
     fun run(task: TaskDto) {
         if (busyId != null) return
         busyId = task.id
@@ -107,13 +137,26 @@ fun TasksTab(
             item { TideEmptyState(stringResource(R.string.tasks_empty)) }
         }
         items(items = tasks, key = { it.id }) { task ->
-            TaskRow(task, busy = busyId != null, onToggle = { toggle(task) }, onRun = { run(task) })
+            TaskRow(
+                task,
+                busy = busyId != null,
+                onToggle = { toggle(task) },
+                onRun = { run(task) },
+                onDryRunChange = { setDryRun(task, it) },
+            )
         }
     }
 }
 
 @Composable
-private fun TaskRow(task: TaskDto, busy: Boolean, onToggle: () -> Unit, onRun: () -> Unit) {
+private fun TaskRow(
+    task: TaskDto,
+    busy: Boolean,
+    onToggle: () -> Unit,
+    onRun: () -> Unit,
+    onDryRunChange: (Boolean) -> Unit,
+) {
+    val dryRun = (task.handlerParams["dryRun"] as? JsonPrimitive)?.booleanOrNull ?: true
     Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         CardListGroup {
             item {
@@ -127,6 +170,17 @@ private fun TaskRow(task: TaskDto, busy: Boolean, onToggle: () -> Unit, onRun: (
             }
             item { BasicComponent(title = stringResource(R.string.tasks_next_run), summary = formatIsoDate(task.nextRunAt)) }
             item { BasicComponent(title = stringResource(R.string.tasks_last_run), summary = formatIsoDate(task.lastRunAt)) }
+            if (task.handlerType == "seven_day_reward") {
+                item(key = "dry_run") {
+                    SwitchPreference(
+                        title = stringResource(R.string.tasks_seven_day_dry_run),
+                        summary = stringResource(R.string.tasks_seven_day_dry_run_summary),
+                        checked = dryRun,
+                        onCheckedChange = onDryRunChange,
+                        enabled = !busy,
+                    )
+                }
+            }
             item {
                 BasicComponent(title = stringResource(R.string.tasks_run), onClick = onRun, enabled = !busy && task.enabled)
             }

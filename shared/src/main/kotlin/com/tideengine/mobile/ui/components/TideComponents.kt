@@ -17,6 +17,7 @@ import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.preference.InputView
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 object TideDefaults {
@@ -145,6 +146,50 @@ fun TideConfirmDialog(
         DialogButtonBar(
             negative = DialogButtonBarAction(stringResource(R.string.common_cancel), enabled = !busy, onClick = onDismiss),
             positive = if (destructive) null else action, neutral = if (destructive) action else null,
+        )
+    }
+}
+
+/** 带单行输入框的弹窗；用于激活码等无法用确认弹窗收集的短文本。 */
+@Composable
+fun TideInputDialog(
+    show: Boolean,
+    title: String,
+    message: String?,
+    inputTitle: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    error: String? = null,
+) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = show, modifier = modifier, title = title, summary = message,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(), materialStroke = blur != null,
+        onDismissRequest = { if (!busy) onDismiss() },
+        customContent = {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!error.isNullOrBlank()) {
+                    Text(error, color = COUITheme.colorScheme.error, style = COUITheme.textStyles.bodyM)
+                }
+                InputView(
+                    value = value, onValueChange = onValueChange, title = inputTitle,
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy,
+                )
+            }
+        },
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(stringResource(R.string.common_cancel), enabled = !busy, onClick = onDismiss),
+            positive = DialogButtonBarAction(confirmText, enabled = !busy, recommended = true, onClick = onConfirm),
         )
     }
 }

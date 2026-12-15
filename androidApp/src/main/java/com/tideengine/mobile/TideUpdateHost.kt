@@ -13,18 +13,18 @@ import com.tideengine.mobile.auth.TokenStorage
  * 的当前值，不触发续期 —— 检查更新是后台动作，令牌过期时服务端会退回按设备号分桶，
  * 不能因为更新检查把用户踢回登录页。
  *
- * 服务端地址与业务 API 同源：endpoint 用 getter 读 ServiceLocator 的当前值，
- * 局域网探测切换地址后热更新检查自动跟随（AppUpdateApi 每次检查才拼 URL）。
+ * 热更新服务器与 Tide Engine 业务服务相互独立：endpoint 只读构建期配置
+ * [BuildConfig.UPDATE_BASE_URL]，不能跟随业务 API 地址或局域网服务发现切换，
+ * 因为主仓已移除 /api/v1/app 的更新分发端点。
  */
 class TideUpdateHost(context: Context) : UpdateHost {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    // 热更新检查地址与业务 API 同源；baseUrl 去掉尾斜杠后直接拼 /api/v1/app 路径。
-    // getter 而非构造期常量：探测 / 手动切换地址后，下一次检查自动指向新服务端。
+    // 独立热更新服务地址；未配置时为空串，由 UpdateManager 跳过请求，避免拼出断链。
     override val endpoint: String
-        get() = ServiceLocator.apiBaseUrl.trimEnd('/')
+        get() = BuildConfig.UPDATE_BASE_URL.trim().trimEnd('/')
 
     override val userAgent: String = "TideEngine-Android/${BuildConfig.VERSION_NAME}"
 

@@ -1,4 +1,4 @@
-﻿package com.taotao.music.update
+package com.taotao.music.update
 
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -143,6 +143,12 @@ class UpdateManager(
      */
     suspend fun check(manual: Boolean = false) {
         Log.i(LOG_TAG, "check enter: manual=$manual stage=${status.stage}")
+        if (host.endpoint.isBlank()) {
+            // 热更新服务与业务 API 独立，未配置时直接跳过，避免请求业务域名下的旧路径。
+            Log.i(LOG_TAG, "bootstrap skipped: update endpoint not configured")
+            if (manual) publishManualResult("尚未配置更新服务")
+            return
+        }
         if (status.stage == UpdateStage.DOWNLOADING) return
         // tryLock 而不是 lock：重复触发直接丢弃，不排队。
         if (!checkLock.tryLock()) return

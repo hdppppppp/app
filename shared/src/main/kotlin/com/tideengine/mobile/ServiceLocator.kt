@@ -6,6 +6,7 @@ import com.tideengine.mobile.auth.cap.InvisibleCapVerifier
 import com.tideengine.mobile.data.AuthRepository
 import com.tideengine.mobile.data.GameAccountRepository
 import com.tideengine.mobile.data.OperationLogRepository
+import com.tideengine.mobile.data.RewardRepository
 import com.tideengine.mobile.data.TaskRepository
 
 /**
@@ -25,6 +26,8 @@ object ServiceLocator {
         private set
     lateinit var logs: OperationLogRepository
         private set
+    lateinit var rewards: RewardRepository
+        private set
 
     /** 登录、注册与邮箱验证码滑块共用的无感 CAP 验证器。 */
     internal lateinit var capVerifier: InvisibleCapVerifier
@@ -41,6 +44,7 @@ object ServiceLocator {
         gameAccounts = GameAccountRepository(api)
         tasks = TaskRepository(api)
         logs = OperationLogRepository(api)
+        rewards = RewardRepository(api)
         capVerifier = InvisibleCapVerifier()
         initialized = true
     }
