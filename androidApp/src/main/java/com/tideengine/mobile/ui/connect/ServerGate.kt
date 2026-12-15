@@ -37,7 +37,13 @@ import com.tideengine.mobile.ui.components.TideLogo
 import com.tideengine.mobile.ui.components.TidePrimaryButton
 import io.github.suqi8.coui.kmp.basic.InputView
 import io.github.suqi8.coui.kmp.basic.InputViewDefaults
-import io.github.suqi8.coui.kmp.basic.Switch
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import androidx.compose.ui.res.stringResource
+import com.tideengine.mobile.shared.R
+import com.tideengine.mobile.ui.components.CouiPageScaffold
+import com.tideengine.mobile.ui.components.isWideWindow
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -88,34 +94,26 @@ private fun ConnectPage(
     var manualVisible by rememberSaveable { mutableStateOf(false) }
     var manualInput by rememberSaveable { mutableStateOf("") }
 
-    // 与登录页同一套构图：垂直居中 + 居中品牌头部 + 分层控件
+    CouiPageScaffold(title = stringResource(R.string.app_name), wide = isWideWindow()) { page ->
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.backgroundWithCard)
-            .systemBarsPadding()
+            .padding(page.contentPadding)
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier.widthIn(max = 420.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TideLogo(size = 64, fontSize = 26)
+            TideLogo(size = 64)
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "潮汐引擎",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = scheme.labelPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "正在寻找局域网内的服务端",
-                fontSize = 14.sp,
+                text = stringResource(R.string.connect_searching),
+                style = COUITheme.textStyles.bodyM,
                 color = scheme.labelSecondary,
                 textAlign = TextAlign.Center,
             )
@@ -133,13 +131,13 @@ private fun ConnectPage(
 
             if (onRetry != null) {
                 Spacer(Modifier.height(4.dp))
-                TidePrimaryButton(text = "重新探测", onClick = onRetry)
+                TidePrimaryButton(text = stringResource(R.string.connect_retry), onClick = onRetry)
             }
 
             Spacer(Modifier.height(8.dp))
             if (!manualVisible) {
                 TideGhostButton(
-                    text = if (onRetry == null) "手动指定服务地址" else "手动输入服务地址",
+                    text = stringResource(R.string.connect_manual),
                     onClick = { manualVisible = true },
                 )
             } else {
@@ -155,6 +153,7 @@ private fun ConnectPage(
             RestrictedModeToggle(restricted = restrictedMode, onChange = onRestrictedModeChange)
         }
     }
+    }
 }
 
 /**
@@ -168,25 +167,15 @@ private fun RestrictedModeToggle(
     restricted: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    val scheme = COUITheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "公共网络模式",
-                color = scheme.labelPrimary,
-                fontSize = 14.sp,
-            )
-            Text(
-                text = "不发广播、不扫描网段，仅记忆地址或手动输入。公共 Wi-Fi 下建议开启。",
-                color = scheme.labelSecondaryVariant,
-                fontSize = 11.sp,
-            )
+    Card {
+        CardListGroup {
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.connect_restricted), summary = stringResource(R.string.connect_restricted_summary),
+                    checked = restricted, onCheckedChange = onChange,
+                )
+            }
         }
-        Switch(checked = restricted, onCheckedChange = onChange)
     }
 }
 
@@ -205,8 +194,8 @@ private fun ManualAddressForm(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            title = "服务地址",
-            label = "例如 192.168.31.17:3100",
+            title = stringResource(R.string.connect_address),
+            label = stringResource(R.string.connect_address_hint),
             enabled = enabled,
             // 清除按钮按条件出现会撑高输入行（登录页账号框同因），一并关闭；
             // 卡片底色同登录页：默认 cardBackground 白底上隐形
@@ -221,7 +210,7 @@ private fun ManualAddressForm(
             ),
         )
         TidePrimaryButton(
-            text = "连接",
+            text = stringResource(R.string.connect_submit),
             onClick = onConnect,
             enabled = enabled && value.isNotBlank(),
         )

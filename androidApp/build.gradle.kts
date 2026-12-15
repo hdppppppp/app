@@ -12,6 +12,8 @@ plugins {
 }
 
 val apiBaseUrl = providers.gradleProperty("tideApiBaseUrl").get()
+// 独立热更新服务器地址；未配置时构建为空串，客户端跳过更新检查。
+val updateBaseUrl = providers.gradleProperty("tideUpdateBaseUrl").orElse("").get()
 
 // 发布签名只从环境变量读取，密钥与密码不进仓库。
 val releaseStorePath = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -37,6 +39,7 @@ android {
         versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "UPDATE_BASE_URL", "\"$updateBaseUrl\"")
     }
 
     buildFeatures {
@@ -70,14 +73,14 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        jvmTarget.set(JvmTarget.JVM_21)
     }
 }
 
@@ -94,6 +97,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // ui/update/UpdateGate 直接使用 COUI 组件与主题；shared 把 COUI 作为
     // implementation 依赖（非 api），宿主用到时需自行声明。
+    implementation(libs.coui.blur)
+    implementation(libs.coui.preference)
     implementation(libs.coui.ui)
     implementation(libs.coui.icons)
 }

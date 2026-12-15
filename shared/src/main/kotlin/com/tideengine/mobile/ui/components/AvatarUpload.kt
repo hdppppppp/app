@@ -2,6 +2,7 @@ package com.tideengine.mobile.ui.components
 
 import android.content.ContentResolver
 import android.content.Context
+import com.tideengine.mobile.shared.R
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -16,8 +17,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.min
 
-/** 头像处理失败统一走该异常，message 直接用于界面提示，保持与 Web 端一致的中文文案。 */
-class AvatarProcessException(message: String) : Exception(message)
+/** 头像处理失败统一走该异常，只返回白名单资源编号，避免底层异常详情泄露到界面。 */
+class AvatarProcessException(val messageRes: Int) : Exception()
 
 private const val AVATAR_OUTPUT_SIZE = 256
 private const val AVATAR_JPEG_QUALITY = 86
@@ -35,7 +36,7 @@ suspend fun createAvatarDataUrl(context: Context, uri: Uri): String = withContex
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-        throw AvatarProcessException("图片无法解析，请更换后重试")
+        throw AvatarProcessException(R.string.avatar_decode_error)
     }
 
     val source = resolver.openInputStream(uri)?.use {
@@ -43,7 +44,7 @@ suspend fun createAvatarDataUrl(context: Context, uri: Uri): String = withContex
             inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         })
-    } ?: throw AvatarProcessException("图片无法解析，请更换后重试")
+    } ?: throw AvatarProcessException(R.string.avatar_decode_error)
 
     try {
         val output = drawSquare(source)
@@ -53,7 +54,7 @@ suspend fun createAvatarDataUrl(context: Context, uri: Uri): String = withContex
             val dataUrl = "data:image/jpeg;base64," +
                 Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
             if (dataUrl.length > AVATAR_DATA_URL_MAX_CHARS) {
-                throw AvatarProcessException("头像压缩后仍超出大小限制，请更换图片重试")
+                throw AvatarProcessException(R.string.avatar_output_too_large)
             }
             dataUrl
         } finally {
@@ -80,7 +81,7 @@ private fun checkSourceSize(resolver: ContentResolver, uri: Uri) {
             val index = cursor.getColumnIndex(OpenableColumns.SIZE)
             if (index >= 0 && !cursor.isNull(index)) {
                 if (cursor.getLong(index) > AVATAR_MAX_SOURCE_BYTES) {
-                    throw AvatarProcessException("头像原图不能超过 8MB，请压缩后重试")
+                    throw AvatarProcessException(R.string.avatar_source_too_large)
                 }
             }
         }
@@ -90,7 +91,7 @@ private fun checkSourceSize(resolver: ContentResolver, uri: Uri) {
 private fun drawSquare(source: Bitmap): Bitmap {
     val side = min(source.width, source.height)
     if (side <= 0) {
-        throw AvatarProcessException("图片尺寸无效，请更换后重试")
+        throw AvatarProcessException(R.string.avatar_size_error)
     }
     val srcRect = Rect(
         (source.width - side) / 2,

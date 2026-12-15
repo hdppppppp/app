@@ -26,9 +26,12 @@ mobile/
 | Gradle | 9.6.1 |
 | COUI | 2.1.0 |
 | Compose Multiplatform | 1.11.1 |
-| JDK | 17 |
+| JDK | 21 |
 | compileSdk / targetSdk / minSdk | 37 / 34 / 26 |
 | Build Tools | 36.0.0 |
+
+COUI 2.1.0 的 coui-nav 提供 JVM 21 的内联导航 API，因此 Android 模块使用
+JDK 21 与 JVM target 21；热更新 vendor 模块仍可保持 JVM 17。
 
 COUI 2.1.0 的 Android AAR 声明 `minCompileSdk=37`，因此必须使用 compileSdk 37
 与 AGP 9.3.1。AGP 9 默认会启用内置 Kotlin 与新 DSL；本项目在
@@ -45,7 +48,7 @@ gradle :androidApp:assembleDebug
 gradle :androidApp:assembleRelease
 ```
 
-本地如需构建，先安装 JDK 17、Android SDK Platform 37 与 Build Tools 36.0.0，
+本地如需构建，先安装 JDK 21、Android SDK Platform 37 与 Build Tools 36.0.0，
 然后生成 wrapper：
 
 ```bash
@@ -67,8 +70,12 @@ gradle wrapper --gradle-version 9.6.1
 5. **手动输入**：探测中的界面始终提供「手动指定服务地址」，支持 `IP:端口`
    或完整 http(s) 地址，验证通过后保存。
 
-探测发生在登录与热更新检查之前：业务 API 与热更新端点（同源）都会用探测
-出的地址。协议细节见主仓 Wiki「移动端局域网服务发现」。服务端需同时托管
+探测只决定业务 API 与登录使用的地址。热更新服务与业务 API 相互独立：客户端读取
+构建期 `tideUpdateBaseUrl`（写入 `BuildConfig.UPDATE_BASE_URL`），在 `Application`
+启动时立即检查，不等待局域网探测完成，也不会向业务服务请求已移除的
+`/api/v1/app/bootstrap`。未配置热更新地址时跳过检查。
+
+业务服务协议细节见主仓 Wiki「移动端局域网服务发现」。服务端需同时托管
 Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 
 ### 安全边界与公共网络模式
@@ -81,35 +88,66 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 - **候选硬上限**：UDP 应答候选 ≤ 8、验证数量 UDP ≤ 5 / 扫描 ≤ 8，应答里的
   name / version 截断展示——假应答洪泛最多造成有界的启动延迟，不会无界膨胀。
 
-构建时仍可通过 `-PtideApiBaseUrl=http://192.168.1.10:3100` 覆盖默认兜底地址。
+构建时仍可通过 `-PtideApiBaseUrl=http://192.168.1.10:3100` 覆盖业务默认兜底地址；
+热更新地址使用独立的 `-PtideUpdateBaseUrl=https://...`，两者不能混用。
 
 ## 已实现
 
-- 登录（用户名/邮箱 + 密码）、Token 使用 Android Keystore AES-256-GCM 加密保存
+- 登录（用户名/邮箱 + 密码）、注册、邮箱验证码、Token 使用 Android Keystore AES-256-GCM 加密保存
+- 密码登录与邮箱验证码支持 CAP 无感验证及滑块兜底：1dp、alpha 0.01、无触摸和辅助功能焦点的 WebView
+  加载当前 HTTPS 服务端的 `/cap-embed.html`，不显示验证码、网页或验证弹窗；
+  只在现有按钮 loading 内完成，结果通过一次性 `capToken` / `nextCaptchaToken` 提交给后端
 - 会话恢复：启动读取 `/api/auth/me`，401 自动回到登录页
 - 局域网服务发现：启动自动探测服务端（记忆地址 → UDP 广播 → 子网扫描 → 构建期默认值），
-  探测中显示连接页并支持手动输入地址，命中后持久化；热更新检查延后到地址就绪
+  探测中显示连接页并支持手动输入地址，命中后持久化
 - 用户头像：我的页显示服务端头像（加载失败回退首字母）、本地选图（系统照片选择器，
   无需存储权限）后居中裁切为 256×256 JPEG 上传 / 恢复默认，与 Web 端能力一致
-- 任务列表、启用/停用、立即执行
-- 游戏账号列表、设为默认、解绑（二次确认）、账号任务开关
+- 任务列表、启用/停用、立即执行；`seven_day_reward` 任务支持切换 `dryRun` 参数
+- 游戏账号列表、设为默认、解绑（二次确认）、账号任务开关；展示账号服务有效期并支持
+  激活码激活 / 续期
+- 站内邮件：查看站内奖励、发放与领取状态、邮件通知结果，并手动领取可领取奖励
 - 操作日志列表
 - 修改密码、退出登录
 - 单账号游戏容器：拉取 Bin 后注入 WebView localStorage，再加载 `/game/game.html`
-- 热更新：启动检查 `/api/v1/app/bootstrap`，支持整包升级（下载断点续传 + sha256 校验 +
-  系统安装器）、DEX 方法级热修补丁（即时生效 + 自愈回滚）与远程配置；服务端见主仓
-  `server/src/release/`
+- 热更新：启动时检查独立热更新服务器的 `/api/v1/app/bootstrap`，支持整包升级（下载断点续传 +
+  sha256 校验 + 系统安装器）、DEX 方法级热修补丁（即时生效 + 自愈回滚）与远程配置
 - COUI 主题：跟随系统浅色 / 深色，底部导航、卡片、开关、输入框均为 COUI 组件
+
+## COUI 界面适配
+
+所有现有安卓入口使用固定版本 COUI 2.1.0：连接页、启动状态、登录与协议展示、
+任务、游戏账号与任务开关、日志、个人中心、资料编辑、更新门禁及游戏 WebView 外壳。
+统一入口主题覆盖连接与更新阶段，跟随系统浅色/深色；Android 13 以下关闭材质模糊，
+使用主题实底。暗色浮动导航保持实底，避免正文与导航标签重叠。
+
+- 每个页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
+  coui-nav 提供页面过渡、系统返回和侧滑返回。
+- 偏好卡片使用 CardListGroup、BasicComponent、ArrowPreference、SwitchPreference，
+  外边距与卡片间距统一 16dp；长内容可滚动，按钮点击高度至少 44dp。
+- 手机使用单个浮动导航，列表末端预留导航空间；宽度至少 840dp，或宽度至少 600dp
+  的横屏窗口，使用 NavigationRail 和固定小顶栏，列表居中且最大宽度 840dp。
+- 解绑、退出登录、恢复头像使用标准 COUI 确认弹窗；可选更新使用标准 COUI 更新弹窗，
+  下载中显示确定性进度，可隐藏后后台继续下载；强制更新保持门禁并允许滚动查看发布说明。
+- 控件文案放在 shared/src/main/res/values（英文）与 values-zh（中文）。项目为
+  Android-only library，因此使用 Android stringResource；内置协议正文和服务端返回
+  的任务名、说明及错误仍沿用原始内容。
+- 密码只保留在页面内存，不写入 rememberSaveable。游戏页面继续使用原有 WebView，
+  只替换原生导航和加载状态；未增加游戏多窗口能力。
+
+GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 shared、nativeBridge、androidApp
+三个模块的 lintDebug，并上传 APK 和 lint 报告。手动运行 protect=none 会同时生成
+签名 release APK 并校验签名；构建成功不代表已完成真机交互验收。
+
+真机验收范围：浅色/深色、手机/平板/横屏、大字体与键盘避让、登录与协议返回、
+任务执行与开关、解绑确认、头像选图与恢复、资料侧滑返回、更新下载/安装和游戏容器。
 
 ## 未实现 / 待验证
 
-- **迁移尚未通过云端编译验证**：AGP 9.3.1、Kotlin 2.4.21、COUI 1.1.0 的组合
-  需要以 GitHub Actions 首次构建结果为准。
 - 多开管理器目前是单账号单 WebView；Web 端的网格布局、分组、多窗口坐标同步、
   静音/全屏拦截尚未迁移。
-- 注册、Gitea 登录、任务创建/编辑、登录会话管理未做界面。
-- 平板/横屏布局、无障碍语义未完善。
-- 未编写单元测试；`shared` 的纯函数后续补 Kotlin 测试。
+- Gitea 登录、任务创建/编辑、登录会话管理未做界面。
+- 响应式布局已支持手机浮动导航和宽屏侧栏；大字体、分屏和无障碍读屏仍需真机验收。
+- `shared` 已有 CAP HTTPS 来源与资源白名单单元测试；其他业务纯函数后续补 Kotlin 测试。
 - `androidApp` release 暂时关闭 R8，确认 COUI / Compose 资源不被裁剪后再开启。
 - Manifest 开启 `usesCleartextTraffic` 以兼容可能的内网 http 服务；生产应改为
   `network_security_config` 白名单。
@@ -117,6 +155,29 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
   上游 KMP/Ktor 兼容问题未关闭。
 
 ## 安全
+
+### CAP 隐藏验证容器
+
+- 服务端需部署主仓 CAP 接入版本及用户端多入口构建，提供 HTTPS
+  `/cap-embed.html`、`/assets/*` 与 `/api/auth/cap/challenge`、`/api/auth/cap/redeem`。
+  H5 使用官方 invisible 模式，widget 和 WASM 随站点构建，不走外部 CDN。
+- 登录时读取 `/api/auth/options` 的 `capEnabled`；启用时先无感求解再提交登录，
+  每次登录尝试使用新挑战和令牌，失败不复用。旧服务端或显式关闭 CAP 时不创建 WebView。
+- H5 加载后先发送 ready，经已校验来源的原生 reply 通道获得登录用途和账号标识，
+  账号不写入 URL；后端把令牌绑定到用途与账号摘要，TTL 为 120 秒。移动端使用 12 bit
+  目标前缀，挑战补偿限流为每 IP 每分钟五次；业务另按 IP 和账号标识限制。
+- 只启用 JavaScript、DOM Storage 与普通网络请求；关闭文件/内容访问、混合内容、
+  地理位置、自动播放与弹窗，拒绝相机/麦克风等权限、文件选择、下载及 JS 对话框。
+- 只使用 AndroidX `WebViewCompat.addWebMessageListener`，不降级到
+  `addJavascriptInterface`。桥接规则只包含当前服务端精确 HTTPS 源（含端口），
+  回调同时校验主框架、页面 URL、随机请求 ID、协议版本及令牌格式；令牌只存在当前请求内存。
+- WebView 禁止所有页面导航，只允许加载验证页、同源打包脚本/CSS/WASM 与两条 CAP POST；
+  H5 CSP 进一步限制脚本、Worker 和请求源。证书错误与客户端证书请求一律取消。
+- 1dp 容器保持挂载、VISIBLE 且不为 GONE，不占用焦点、不弹出窗口；60 秒超时、退出登录页、
+  取消协程或渲染进程退出后销毁 WebView、移除消息桥并终止 Worker。
+- CAP 开启时必须使用 HTTPS 服务地址。局域网 HTTP 只在服务端显式关闭 CAP 时兼容，
+  不对 HTTP、过旧 WebView 或验证失败自动放行；登录失败沿用原表单错误，不显示验证码内容。
+  云端单元测试与 lint 不代表完成厂商 WebView、省电策略或真机端到端验收。
 
 - 不提交 `.env`、token、Bin、LoginBuffer、密码、抓包数据。
 - Bin 只在内存中使用，不写入磁盘；`GameManagerActivity` 销毁后即释放。
@@ -149,8 +210,10 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
   不插桩 —— Compose 可组合函数不能在入口提前 return，界面 bug 必须发整包。
 - 补丁只能替换已存在的方法实现，不能新增类/字段；补丁与宿主 versionCode 强绑定。
 
-服务端配套接口在主仓 `server/src/release/`（`/api/v1/app/bootstrap`、APK/补丁下载、
-管理员发布/放量/抬下限），版本判定协议与上游 `hotupdate-node` SDK 三方对齐。
+热更新服务由独立服务器提供，Tide Engine 主仓已移除移动端 bootstrap、APK/补丁分发与
+管理接口。本 App 通过 `tideUpdateBaseUrl`（`BuildConfig.UPDATE_BASE_URL`）配置热更新
+服务根地址，接口与版本判定协议仍与 `hotupdate` 模块一致；未配置时启动检查会安全跳过，
+手动检查提示「尚未配置更新服务」。
 
 ## 云端构建
 

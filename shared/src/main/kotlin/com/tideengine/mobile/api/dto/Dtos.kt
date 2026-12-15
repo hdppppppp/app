@@ -83,6 +83,114 @@ enum class OperationLogStatus {
 }
 
 @Serializable
+enum class GameAccountEntitlementStatus {
+    @SerialName("inactive")
+    Inactive,
+
+    @SerialName("active")
+    Active,
+
+    @SerialName("expired")
+    Expired,
+}
+
+@Serializable
+data class GameAccountEntitlementDto(
+    val status: GameAccountEntitlementStatus,
+    val expiresAt: String? = null,
+)
+
+@Serializable
+data class AccountActivationDto(
+    val gameAccountId: String,
+    val entitlement: GameAccountEntitlementDto,
+)
+
+@Serializable
+enum class RewardDeliveryMode {
+    @SerialName("direct")
+    Direct,
+
+    @SerialName("claimable")
+    Claimable,
+}
+
+@Serializable
+enum class RewardGrantStatus {
+    @SerialName("pending")
+    Pending,
+
+    @SerialName("issued")
+    Issued,
+
+    @SerialName("claimed")
+    Claimed,
+
+    @SerialName("expired")
+    Expired,
+
+    @SerialName("cancelled")
+    Cancelled,
+
+    @SerialName("failed")
+    Failed,
+}
+
+@Serializable
+enum class RewardNotificationStatus {
+    @SerialName("pending")
+    Pending,
+
+    @SerialName("sending")
+    Sending,
+
+    @SerialName("sent")
+    Sent,
+
+    @SerialName("failed")
+    Failed,
+
+    @SerialName("unknown")
+    Unknown,
+}
+
+@Serializable
+data class RewardItemDto(
+    val id: String,
+    val itemType: String,
+    val amountCents: Long = 0,
+    val displayName: String = "",
+)
+
+@Serializable
+data class RewardNotificationDto(
+    val id: String? = null,
+    val status: RewardNotificationStatus,
+    val attempts: Int = 0,
+    val lastError: String? = null,
+    val sentAt: String? = null,
+    val updatedAt: String? = null,
+)
+
+@Serializable
+data class RewardGrantDto(
+    val id: String,
+    val userId: String = "",
+    val title: String,
+    val reason: String = "",
+    val deliveryMode: RewardDeliveryMode,
+    val status: RewardGrantStatus,
+    val notifyEmail: Boolean = false,
+    val totalAmountCents: Long = 0,
+    val expiresAt: String? = null,
+    val issuedAt: String? = null,
+    val claimedAt: String? = null,
+    val createdAt: String = "",
+    val items: List<RewardItemDto> = emptyList(),
+    val notification: RewardNotificationDto? = null,
+)
+
+@Serializable
 data class GameAccountDto(
     val id: String,
     val serverName: String,
@@ -97,6 +205,7 @@ data class GameAccountDto(
     val boundAt: String,
     val createdAt: String,
     val updatedAt: String,
+    val entitlement: GameAccountEntitlementDto? = null,
 )
 
 @Serializable
@@ -140,6 +249,7 @@ data class LoginRequest(
     val identifier: String,
     val password: String,
     val rememberMe: Boolean = false,
+    val capToken: String? = null,
 )
 
 @Serializable
@@ -147,6 +257,45 @@ data class AuthOptions(
     val allowRegistration: Boolean = false,
     val defaultRole: UserRole = UserRole.Viewer,
     val giteaEnabled: Boolean = false,
+    val qqEnabled: Boolean = false,
+    val capEnabled: Boolean = false,
+)
+
+/** CAP 拼图参数，字段名沿用服务端协议。 */
+@Serializable
+data class CapPuzzleDto(
+    val c: Int,
+    val s: Int,
+    val d: Int,
+)
+
+/** 服务端下发的 CAP 挑战，Android WebView 嵌入页需原样回传。 */
+@Serializable
+data class CapChallengeDto(
+    val challenge: CapPuzzleDto,
+    val token: String,
+    val expires: Long,
+)
+
+@Serializable
+data class NextCaptchaChallengeResponse(
+    val challengeId: String,
+    val capRequired: Boolean = false,
+    val capChallenge: CapChallengeDto? = null,
+    val masterImage: String,
+    val tileImage: String,
+    val tileWidth: Int,
+    val tileHeight: Int,
+    val imageWidth: Int,
+    val imageHeight: Int,
+    val expiresIn: Int,
+)
+
+@Serializable
+data class NextCaptchaVerifyResult(
+    val success: Boolean = false,
+    val token: String,
+    val expires: Long,
 )
 
 @Serializable
