@@ -17,7 +17,7 @@ import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
-import io.github.suqi8.coui.kmp.preference.InputView
+import io.github.suqi8.coui.kmp.basic.InputView
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 object TideDefaults {
