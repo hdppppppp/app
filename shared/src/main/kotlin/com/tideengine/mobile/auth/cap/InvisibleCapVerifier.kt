@@ -34,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.tideengine.mobile.api.dto.CapChallengeDto
 import java.io.ByteArrayInputStream
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -42,6 +43,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -65,9 +67,22 @@ internal class InvisibleCapVerifier {
         activeView?.let(::release)
     }
 
-    suspend fun verify(baseUrl: String, identifier: String): String = withContext(Dispatchers.Main.immediate) {
+    suspend fun verify(baseUrl: String, identifier: String): String =
+        verify(baseUrl, action = "login", subject = identifier, capChallenge = null)
+
+    /**
+     * 登录、注册与邮箱验证码共用同一无感验证页。
+     * 滑块挑战签发的 CAP 证明通过 ready 回复原样透传，WebView 不缓存任何验证结果。
+     */
+    suspend fun verify(
+        baseUrl: String,
+        action: String,
+        subject: String,
+        capChallenge: CapChallengeDto? = null,
+    ): String = withContext(Dispatchers.Main.immediate) {
+        require(action == "login" || action == "register" || action == "email_code")
         mutex.withLock {
-            require(identifier.isNotBlank() && identifier.length <= 160)
+            require(subject.isNotBlank() && subject.length <= 160)
             val policy = CapOriginPolicy(baseUrl)
             check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
             val parent = checkNotNull(container)
@@ -93,9 +108,12 @@ internal class InvisibleCapVerifier {
                             CapBridgeResult.Ready -> reply.postMessage(buildJsonObject {
                                 put("version", 1)
                                 put("id", requestId)
-                                put("action", "login")
-                                put("subject", identifier)
+                                put("action", action)
+                                put("subject", subject)
                                 put("client", "android")
+                                if (capChallenge != null) {
+                                    put("capChallenge", Json.encodeToJsonElement(CapChallengeDto.serializer(), capChallenge))
+                                }
                             }.toString())
                             is CapBridgeResult.Solved -> result.complete(payload.token)
                             CapBridgeResult.Failed -> fail(result)

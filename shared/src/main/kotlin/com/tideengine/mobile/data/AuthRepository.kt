@@ -4,8 +4,17 @@ import com.tideengine.mobile.api.ApiClient
 import com.tideengine.mobile.api.dto.AuthOptions
 import com.tideengine.mobile.api.dto.AuthResponse
 import com.tideengine.mobile.api.dto.ChangePasswordRequest
+import com.tideengine.mobile.api.dto.EmailCodeRequest
+import com.tideengine.mobile.api.dto.EmailCodeResponse
 import com.tideengine.mobile.api.dto.LoginRequest
+import com.tideengine.mobile.api.dto.NextCaptchaChallengeRequest
+import com.tideengine.mobile.api.dto.NextCaptchaChallengeResponse
+import com.tideengine.mobile.api.dto.NextCaptchaTrackInput
+import com.tideengine.mobile.api.dto.NextCaptchaTrackPoint
+import com.tideengine.mobile.api.dto.NextCaptchaVerifyRequest
+import com.tideengine.mobile.api.dto.NextCaptchaVerifyResult
 import com.tideengine.mobile.api.dto.PublicUser
+import com.tideengine.mobile.api.dto.RegisterRequest
 import com.tideengine.mobile.api.dto.SuccessResponse
 import com.tideengine.mobile.api.dto.UpdateAvatarRequest
 import com.tideengine.mobile.api.dto.UpdateProfileRequest
@@ -23,6 +32,59 @@ class AuthRepository(private val api: ApiClient) {
         rememberAccount(response.user, response.accessToken)
         return response
     }
+
+    /** 注册成功后服务端直接下发登录态，与登录共用保险库逻辑。 */
+    suspend fun register(
+        username: String,
+        email: String,
+        displayName: String,
+        password: String,
+        emailCode: String,
+        capToken: String? = null,
+    ): AuthResponse {
+        val request = RegisterRequest(
+            username = username,
+            email = email,
+            displayName = displayName,
+            password = password,
+            emailCode = emailCode,
+            capToken = capToken,
+        )
+        val response: AuthResponse = api.postJson("/api/auth/register", request)
+        TokenStorage.save(response.accessToken)
+        rememberAccount(response.user, response.accessToken)
+        return response
+    }
+
+    suspend fun sendEmailCode(email: String, nextCaptchaToken: String): EmailCodeResponse =
+        api.postJson(
+            "/api/auth/email-code",
+            EmailCodeRequest(email = email, nextCaptchaToken = nextCaptchaToken),
+        )
+
+    suspend fun nextCaptchaChallenge(email: String): NextCaptchaChallengeResponse =
+        api.postJson(
+            "/api/auth/next-captcha/challenge",
+            NextCaptchaChallengeRequest(email = email),
+        )
+
+    suspend fun nextCaptchaVerify(request: NextCaptchaVerifyRequest): NextCaptchaVerifyResult =
+        api.postJson("/api/auth/next-captcha/verify", request)
+
+    suspend fun nextCaptchaVerify(
+        challengeId: String,
+        x: Double,
+        track: NextCaptchaTrackInput,
+        capToken: String? = null,
+    ): NextCaptchaVerifyResult = nextCaptchaVerify(
+        NextCaptchaVerifyRequest(
+            challengeId = challengeId,
+            x = x,
+            y = 0.0,
+            track = track,
+            capToken = capToken,
+        ),
+    )
 
     suspend fun me(): PublicUser {
         val user: PublicUser = api.get("/api/auth/me")

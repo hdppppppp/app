@@ -148,7 +148,45 @@ data class AuthOptions(
     val allowRegistration: Boolean = false,
     val defaultRole: UserRole = UserRole.Viewer,
     val giteaEnabled: Boolean = false,
+    val qqEnabled: Boolean = false,
     val capEnabled: Boolean = false,
+)
+
+/** CAP 拼图参数，字段名沿用服务端协议。 */
+@Serializable
+data class CapPuzzleDto(
+    val c: Int,
+    val s: Int,
+    val d: Int,
+)
+
+/** 服务端下发的 CAP 挑战，Android WebView 嵌入页需原样回传。 */
+@Serializable
+data class CapChallengeDto(
+    val challenge: CapPuzzleDto,
+    val token: String,
+    val expires: Long,
+)
+
+@Serializable
+data class NextCaptchaChallengeResponse(
+    val challengeId: String,
+    val capRequired: Boolean = false,
+    val capChallenge: CapChallengeDto? = null,
+    val masterImage: String,
+    val tileImage: String,
+    val tileWidth: Int,
+    val tileHeight: Int,
+    val imageWidth: Int,
+    val imageHeight: Int,
+    val expiresIn: Int,
+)
+
+@Serializable
+data class NextCaptchaVerifyResult(
+    val success: Boolean = false,
+    val token: String,
+    val expires: Long,
 )
 
 @Serializable
