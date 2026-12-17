@@ -79,7 +79,7 @@ class TideApplication : Application() {
      * 通知保持可见，便于真机观察保活与回调次数。
      */
     private fun startKeepAlive() {
-        Cactus.getInstance().apply {
+        Cactus.instance.apply {
             isDebug(true)
             setChannelId("tide_keepalive")
             setChannelName("后台保活")
