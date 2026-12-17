@@ -54,6 +54,7 @@ class GameManagerActivity : AppCompatActivity() {
         enableEdgeToEdge()
         accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID).orEmpty()
         if (accountId.isBlank()) { finish(); return }
+        WebView.setWebContentsDebuggingEnabled(true)
         webView = createWebView()
         setContent {
             TideTheme {
