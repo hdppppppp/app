@@ -5,10 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.util.Log
-import android.webkit.ConsoleMessage
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -17,21 +13,44 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.shared.R
 import com.tideengine.mobile.ui.components.*
-import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import kotlin.math.roundToInt
 
 /** 只适配原生外壳；游戏页面继续由原有 WebView 加载，凭据不得写日志。 */
 class GameManagerActivity : AppCompatActivity() {
@@ -52,57 +71,66 @@ class GameManagerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        hideSystemBars()
         accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID).orEmpty()
         if (accountId.isBlank()) { finish(); return }
-        WebView.setWebContentsDebuggingEnabled(true)
         webView = createWebView()
         setContent {
             TideTheme {
-                CouiPageScaffold(
-                    title = stringResource(R.string.game_title), onBack = { finish() }, topBarStyle = CouiTopBarStyle.Small,
-                    actions = { TideGhostButton(stringResource(R.string.common_refresh), enabled = !loading, onClick = { if (failed) loadBin() else webView.reload() }) },
-                ) { page ->
-                    Column(Modifier.fillMaxSize().padding(page.contentPadding)) {
-                        if (failed) TideErrorBanner(statusText, onRetry = ::loadBin)
-                        else Text(statusText, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                        if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
+                Box(Modifier.fillMaxSize().background(Color(0xFF171717))) {
+                    AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+                    if (loading) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator()
+                            Text(text = statusText, color = Color(0xFFE8E8E8), style = COUITheme.textStyles.bodyM)
+                        }
                     }
+                    if (failed) {
+                        TideErrorBanner(message = statusText, modifier = Modifier.align(Alignment.BottomCenter), onRetry = ::loadBin)
+                    }
+                    FloatingBackButton(onBack = { finish() })
                 }
             }
         }
         loadBin()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView = WebView(this).apply {
         settings.configureWebView()
+        setBackgroundColor(android.graphics.Color.rgb(0x17, 0x17, 0x17))
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 if (request?.url?.toString() == wrapperUrl) {
-                    Log.i("TideGame", "intercept wrapper len=" + wrapperHtml.length)
                     // 包装页必须处于服务端真实源下，才能与游戏 iframe 同源完成 postMessage 握手。
                     return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(wrapperHtml.toByteArray(Charsets.UTF_8)))
                 }
                 return super.shouldInterceptRequest(view, request)
             }
 
-            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                Log.w("TideGame", "error main=" + request?.isForMainFrame + " url=" + request?.url + " code=" + error?.errorCode + " desc=" + error?.description)
-            }
-
-            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
-                Log.w("TideGame", "httpError main=" + request?.isForMainFrame + " url=" + request?.url + " status=" + errorResponse?.statusCode)
-            }
-
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                Log.i("TideGame", "pageStarted url=" + url)
                 loading = true
                 // 刷新包装页后 iframe 会重新请求 Bin，需要再次下发。
                 injected = false
             }
             override fun onPageFinished(view: WebView?, url: String?) {
-                Log.i("TideGame", "pageFinished url=" + url + " hexLen=" + (binHex?.length ?: -1) + " injected=" + injected)
                 loading = false
                 val hex = binHex
                 // 服务端 manager-bin.js 只接受同源父页通过 postMessage 下发的 Bin，
@@ -110,19 +138,10 @@ class GameManagerActivity : AppCompatActivity() {
                 if (hex != null && !injected) {
                     injected = true
                     val script = "window.__tideFit && window.__tideFit(); window.__tideProvideBin && window.__tideProvideBin(" + JSONObject.quote(hex) + ");"
-                    view?.evaluateJavascript(script) { result ->
-                        Log.i("TideGame", "provideResult=" + result)
-                        statusText = getString(R.string.game_loaded)
-                    }
+                    view?.evaluateJavascript(script) { statusText = getString(R.string.game_loaded) }
                 } else {
                     statusText = getString(R.string.game_loaded)
                 }
-            }
-        }
-        webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
-                Log.i("TideGame", "console " + consoleMessage.message() + " @" + consoleMessage.lineNumber())
-                return true
             }
         }
     }
@@ -211,22 +230,17 @@ class GameManagerActivity : AppCompatActivity() {
                       frame.src = gameUrl;
                     }
                     window.__tideFit = fit;
-                    console.log('wrapper start origin=' + window.location.origin + ' url=' + gameUrl + ' size=' + window.innerWidth + 'x' + window.innerHeight);
-                    frame.addEventListener('load', function () { console.log('wrapper frame load'); });
                     function reply(requestId) {
                       if (!binHex || !frame.contentWindow) return;
-                      console.log('wrapper reply requestId=' + requestId);
                       frame.contentWindow.postMessage({ type: 'managerBinResponse', windowId: windowId, requestId: requestId, hex: binHex }, window.location.origin);
                     }
                     window.__tideProvideBin = function (hex) {
-                      console.log('wrapper provide len=' + (hex && hex.length));
                       if (typeof hex !== 'string' || !hex.length || hex.length > 8 * 1024 * 1024 || hex.length % 2 || !/^[0-9a-f]+$/i.test(hex)) return 'invalid';
                       binHex = hex;
                       while (pending.length) reply(pending.shift());
                       return 'ok';
                     };
                     window.addEventListener('message', function (event) {
-                      console.log('wrapper msg origin=' + event.origin + ' sameSource=' + (event.source === frame.contentWindow) + ' type=' + (event.data && event.data.type));
                       if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
                       var data = event.data;
                       if (!data || data.type !== 'managerBinRequest' || data.windowId !== windowId || data.fileName !== fileName
@@ -267,6 +281,53 @@ class GameManagerActivity : AppCompatActivity() {
         private const val EXTRA_ACCOUNT_ID = "accountId"
         fun start(context: Context, accountId: String) {
             context.startActivity(Intent(context, GameManagerActivity::class.java).putExtra(EXTRA_ACCOUNT_ID, accountId))
+        }
+    }
+}
+
+/** 全屏游戏上方的悬浮返回按钮，可拖动避开游戏界面。 */
+@Composable
+private fun FloatingBackButton(onBack: () -> Unit) {
+    val label = stringResource(R.string.common_back)
+    val density = LocalDensity.current
+    val margin = with(density) { 12.dp.toPx() }
+    val buttonSize = with(density) { 48.dp.toPx() }
+    var offset by remember { mutableStateOf(Offset(margin, margin * 4)) }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val maxX = (constraints.maxWidth - buttonSize - margin).coerceAtLeast(margin)
+        val maxY = (constraints.maxHeight - buttonSize - margin).coerceAtLeast(margin)
+        LaunchedEffect(maxX, maxY) {
+            offset = Offset(offset.x.coerceIn(margin, maxX), offset.y.coerceIn(margin, maxY))
+        }
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color(0x99171717))
+                .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                .semantics {
+                    contentDescription = label
+                    role = Role.Button
+                }
+                .clickable(onClick = onBack)
+                .pointerInput(maxX, maxY, margin, buttonSize) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        offset = Offset(
+                            (offset.x + dragAmount.x).coerceIn(margin, maxX),
+                            (offset.y + dragAmount.y).coerceIn(margin, maxY),
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(22.dp)) {
+                val stroke = 2.5.dp.toPx()
+                drawLine(Color.White, Offset(size.width * 0.24f, size.height * 0.5f), Offset(size.width * 0.78f, size.height * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(size.width * 0.24f, size.height * 0.5f), Offset(size.width * 0.48f, size.height * 0.26f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(size.width * 0.24f, size.height * 0.5f), Offset(size.width * 0.48f, size.height * 0.74f), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
         }
     }
 }

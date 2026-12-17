@@ -109,7 +109,8 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 - 操作日志列表
 - 修改密码、退出登录
 - 单账号游戏容器：拉取 Bin 后由同源包装页按多开管理器协议向 `/game/game.html` 子页
-  postMessage 下发，仅在游戏 iframe 内存中使用，不写入 localStorage
+  postMessage 下发，仅在游戏 iframe 内存中使用，不写入 localStorage；全屏沉浸显示，
+  左上角提供可拖动的悬浮返回按钮
 - 热更新：启动时检查独立热更新服务器的 `/api/v1/app/bootstrap`，支持整包升级（下载断点续传 +
   sha256 校验 + 系统安装器）、DEX 方法级热修补丁（即时生效 + 自愈回滚）与远程配置
 - COUI 主题：跟随系统浅色 / 深色，底部导航、卡片、开关、输入框均为 COUI 组件
