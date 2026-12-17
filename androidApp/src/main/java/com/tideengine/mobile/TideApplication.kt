@@ -12,6 +12,8 @@ import com.taotao.music.update.HotUpdateSession
 import com.tideengine.mobile.connect.MulticastNetworkLock
 import com.tideengine.mobile.connect.ServerConnectManager
 import com.tideengine.mobile.connect.SharedPreferencesServerAddressStore
+import com.tideengine.mobile.keepalive.KEEP_ALIVE_REMOTE_PROCESS_SUFFIX
+import com.tideengine.mobile.keepalive.KeepAliveStats
 import kotlinx.coroutines.launch
 
 class TideApplication : Application() {
@@ -31,7 +33,15 @@ class TideApplication : Application() {
         // Cactus 的 RemoteService 运行在 :cactusRemoteService 独立进程，同进程会再次
         // 执行 Application.onCreate；热更新、服务发现与引导只属于主进程，必须在
         // 这里提前返回，否则保活进程会重复初始化并抢占同一份状态与存储。
-        if (!isMainProcess()) return
+        // 保活进程只记一次启动统计，供 App 内「保活统计」页判断它被系统重启过几次。
+        val processName = currentProcessName()
+        if (processName != packageName) {
+            if (processName == packageName + KEEP_ALIVE_REMOTE_PROCESS_SUFFIX) {
+                KeepAliveStats.recordRemoteLaunch(this)
+            }
+            return
+        }
+        KeepAliveStats.recordMainLaunch(this)
         // UA 供服务端登录会话解析「登录设备」：潮汐引擎 App <版本> · Android。
         // 形态为「APP 前缀 + 机型 + 系统」：TideEngine-APP/<版本> (<机型>; Android <版本>)
         val userAgent = "TideEngine-APP/${BuildConfig.VERSION_NAME}" +
@@ -60,8 +70,8 @@ class TideApplication : Application() {
         startKeepAlive()
     }
 
-    private fun isMainProcess(): Boolean {
-        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    private fun currentProcessName(): String? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
         } else {
             val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -69,7 +79,6 @@ class TideApplication : Application() {
                 ?.firstOrNull { it.pid == Process.myPid() }
                 ?.processName
         }
-        return processName == packageName
     }
 
     /**
@@ -100,7 +109,10 @@ class TideApplication : Application() {
                     ),
                 )
             }
-        }.register(this)
+        }.addCallback(
+            stop = { KeepAliveStats.recordStop(this@TideApplication) },
+            work = { times -> KeepAliveStats.recordWork(this@TideApplication, times) },
+        ).register(this@TideApplication)
     }
 }
 
