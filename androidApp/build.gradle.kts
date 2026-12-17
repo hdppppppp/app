@@ -92,6 +92,12 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
+    // Cactus 1.1.3-beta13 发布于 2020 年，传递依赖 WorkManager 2.4.0 与 Gson 2.8.6；
+    // 前者在 Android 12+ 缺少 PendingIntent mutability、且与新版 core 冲突，
+    // 显式升级到当前版本（Cactus 只调用 Worker/PeriodicWorkRequest 稳定 API）。
+    implementation(libs.cactus)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.gson)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)

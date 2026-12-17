@@ -15,6 +15,13 @@
     <!-- 热更新整包升级：唤起系统安装器安装自签 APK。自签名分发不受 Play 政策影响；
          若将来上架商店必须改为商店内更新。 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Cactus 保活测试：targetSdk 34 的前台服务必须声明类型并持有对应权限，
+         进程被杀后由 JobScheduler/WorkManager 拉起也需要通知与电池白名单能力。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".TideApplication"
@@ -40,6 +47,49 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Cactus 的 AAR manifest 停留在 targetSdk 29，未声明 Android 14 强制的
+             foregroundServiceType，并把 LocalService/RemoteService 导出给外部应用。
+             应用 manifest 优先级更高，在此覆盖合并；所有启动 FGS 的服务统一使用
+             specialUse，避免 dataSync 在 Android 15 上的 6 小时超时限制。 -->
+        <service
+            android:name="com.gyf.cactus.service.LocalService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="dual-process keepalive for background task delivery" />
+        </service>
+        <service
+            android:name="com.gyf.cactus.service.RemoteService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":cactusRemoteService"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="dual-process keepalive for background task delivery" />
+        </service>
+        <service
+            android:name="com.gyf.cactus.service.HideForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="dual-process keepalive for background task delivery" />
+        </service>
+        <service
+            android:name="com.gyf.cactus.service.CactusJobService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="dual-process keepalive for background task delivery" />
+        </service>
 
         <!-- UpdateInstaller 经 FileProvider 把 file:// 换成 content:// 再交给系统安装器；
              authority 固定为 ${applicationId}.fileprovider，与上游模块的运行时约定一致。 -->
