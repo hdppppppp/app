@@ -7,6 +7,10 @@
     <string name="common_confirm">Confirm</string>
     <string name="common_retry">Retry</string>
     <string name="common_refresh">Refresh</string>
+    <string name="pull_refresh_down">Pull down to refresh</string>
+    <string name="pull_refresh_release">Release to refresh</string>
+    <string name="pull_refresh_refreshing">Refreshing…</string>
+    <string name="pull_refresh_complete">Refreshed</string>
     <string name="common_loading">Loading…</string>
     <string name="common_processing">Processing…</string>
     <string name="common_disabled">Disabled</string>

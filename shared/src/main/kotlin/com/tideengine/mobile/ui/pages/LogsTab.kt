@@ -24,6 +24,7 @@ fun LogsTab(refreshKey: Int, onRefresh: () -> Unit, onSessionExpired: () -> Unit
     val resources = LocalResources.current
     var logs by remember { mutableStateOf<List<OperationLogDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(refreshKey) {
         loading = true
@@ -35,11 +36,18 @@ fun LogsTab(refreshKey: Int, onRefresh: () -> Unit, onSessionExpired: () -> Unit
             if (throwable is ApiException && throwable.isUnauthorized) onSessionExpired() else error = errorText(throwable, resources)
         } finally {
             loading = false
+            refreshing = false
         }
     }
     CouiPage(
         modifier = modifier, title = stringResource(R.string.nav_logs), wide = isWideWindow(), bottomPadding = bottomPadding,
-        actions = { TideGhostButton(stringResource(R.string.common_refresh), onClick = onRefresh) },
+        refreshing = refreshing,
+        onRefresh = {
+            if (!loading && !refreshing) {
+                refreshing = true
+                onRefresh()
+            }
+        },
     ) {
         if (loading) item { TideLoadingRow(text = stringResource(R.string.logs_loading)) }
         error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }

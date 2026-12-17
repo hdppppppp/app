@@ -33,6 +33,7 @@ fun AccountsTab(
     var accounts by remember { mutableStateOf<List<GameAccountDto>>(emptyList()) }
     var switches by remember { mutableStateOf<List<TaskSwitchDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
     var busyKey by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<String?>(null) }
     var activationAccountId by remember { mutableStateOf<String?>(null) }
@@ -63,6 +64,7 @@ fun AccountsTab(
             handleFailure(throwable)
         } finally {
             loading = false
+            refreshing = false
         }
     }
 
@@ -159,7 +161,13 @@ fun AccountsTab(
 
     CouiPage(
         modifier = modifier, title = stringResource(R.string.nav_accounts), wide = isWideWindow(), bottomPadding = bottomPadding,
-        actions = { TideGhostButton(stringResource(R.string.common_refresh), onClick = onRefresh) },
+        refreshing = refreshing,
+        onRefresh = {
+            if (!loading && !refreshing) {
+                refreshing = true
+                onRefresh()
+            }
+        },
         overlays = {
             val account = accounts.find { it.id == pendingRemove }
             TideConfirmDialog(

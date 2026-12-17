@@ -45,6 +45,7 @@ fun RewardsPage(
     var total by remember { mutableStateOf(0) }
     var page by remember { mutableStateOf(1) }
     var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
     var loadMoreLoading by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
@@ -76,6 +77,7 @@ fun RewardsPage(
             handleFailure(throwable)
         } finally {
             loading = false
+            refreshing = false
         }
     }
 
@@ -128,7 +130,13 @@ fun RewardsPage(
         title = stringResource(R.string.rewards_title),
         wide = isWideWindow(),
         onBack = onBack,
-        actions = { TideGhostButton(stringResource(R.string.common_refresh), onClick = { refreshKey++ }) },
+        refreshing = refreshing,
+        onRefresh = {
+            if (!loading && !refreshing) {
+                refreshing = true
+                refreshKey++
+            }
+        },
     ) {
         item(key = "filters") {
             Row(

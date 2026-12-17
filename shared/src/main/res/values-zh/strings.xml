@@ -7,6 +7,10 @@
     <string name="common_confirm">确认</string>
     <string name="common_retry">重试</string>
     <string name="common_refresh">刷新</string>
+    <string name="pull_refresh_down">下拉刷新</string>
+    <string name="pull_refresh_release">松开刷新</string>
+    <string name="pull_refresh_refreshing">正在刷新…</string>
+    <string name="pull_refresh_complete">已刷新</string>
     <string name="common_loading">加载中…</string>
     <string name="common_processing">处理中…</string>
     <string name="common_disabled">未启用</string>

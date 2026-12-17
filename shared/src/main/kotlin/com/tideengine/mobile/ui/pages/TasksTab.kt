@@ -36,6 +36,7 @@ fun TasksTab(
 ) {
     var tasks by remember { mutableStateOf<List<TaskDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -61,6 +62,7 @@ fun TasksTab(
             handleFailure(throwable)
         } finally {
             loading = false
+            refreshing = false
         }
     }
 
@@ -128,7 +130,13 @@ fun TasksTab(
 
     CouiPage(
         modifier = modifier, title = stringResource(R.string.nav_tasks), wide = isWideWindow(), bottomPadding = bottomPadding,
-        actions = { TideGhostButton(stringResource(R.string.common_refresh), onClick = onRefresh) },
+        refreshing = refreshing,
+        onRefresh = {
+            if (!loading && !refreshing) {
+                refreshing = true
+                onRefresh()
+            }
+        },
     ) {
         if (loading) item { TideLoadingRow(text = stringResource(R.string.tasks_loading)) }
         error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }

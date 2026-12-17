@@ -40,6 +40,7 @@ import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.FabPosition
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.PullToRefresh
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
@@ -207,6 +208,8 @@ fun CouiPage(
     snackbarHostState: SnackbarHostState? = null,
     bottomPadding: Dp = 0.dp,
     listState: LazyListState = rememberLazyListState(),
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     overlays: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -222,14 +225,36 @@ fun CouiPage(
         snackbarHostState = snackbarHostState,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 840.dp).fillMaxWidth().couiPageScroll(scope),
-                contentPadding = scope.contentPadding,
-                flingBehavior = rememberCOUIFlingBehavior(),
-            ) {
-                content()
-                item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp + bottomPadding)) }
+            if (onRefresh != null) {
+                val refreshTexts = listOf(
+                    stringResource(R.string.pull_refresh_down),
+                    stringResource(R.string.pull_refresh_release),
+                    stringResource(R.string.pull_refresh_refreshing),
+                    stringResource(R.string.pull_refresh_complete),
+                )
+                PullToRefresh(
+                    isRefreshing = refreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight(),
+                    contentPadding = scope.contentPadding,
+                    refreshTexts = refreshTexts,
+                ) {
+                    CouiPageList(
+                        listState = listState,
+                        scope = scope,
+                        bottomPadding = bottomPadding,
+                        modifier = Modifier.fillMaxWidth(),
+                        content = content,
+                    )
+                }
+            } else {
+                CouiPageList(
+                    listState = listState,
+                    scope = scope,
+                    bottomPadding = bottomPadding,
+                    modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 840.dp).fillMaxWidth(),
+                    content = content,
+                )
             }
             VerticalScrollBar(
                 adapter = rememberScrollBarAdapter(listState),
@@ -238,6 +263,26 @@ fun CouiPage(
             )
             overlays()
         }
+    }
+}
+
+@Composable
+private fun CouiPageList(
+    listState: LazyListState,
+    scope: CouiPageContentScope,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier.couiPageScroll(scope),
+        contentPadding = scope.contentPadding,
+        flingBehavior = rememberCOUIFlingBehavior(),
+        overscrollEffect = null,
+    ) {
+        content()
+        item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp + bottomPadding)) }
     }
 }
 
