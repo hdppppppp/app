@@ -24,10 +24,8 @@ import com.tideengine.mobile.ui.components.CouiPage
 import com.tideengine.mobile.ui.components.TideConfirmDialog
 import com.tideengine.mobile.ui.components.TideGhostButton
 import com.tideengine.mobile.ui.components.isWideWindow
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.preference.BasicComponent
-import io.github.suqi8.coui.kmp.preference.CardListGroup
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.basic.*
+import io.github.suqi8.coui.kmp.preference.*
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
