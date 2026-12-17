@@ -109,7 +109,7 @@ class GameManagerActivity : AppCompatActivity() {
                 // 顶层直接打开 game.html 会提示重新登录；由包装页完成握手后再提供给游戏 iframe。
                 if (hex != null && !injected) {
                     injected = true
-                    val script = "window.__tideProvideBin && window.__tideProvideBin(" + JSONObject.quote(hex) + ");"
+                    val script = "window.__tideFit && window.__tideFit(); window.__tideProvideBin && window.__tideProvideBin(" + JSONObject.quote(hex) + ");"
                     view?.evaluateJavascript(script) { result ->
                         Log.i("TideGame", "provideResult=" + result)
                         statusText = getString(R.string.game_loaded)
@@ -177,7 +177,7 @@ class GameManagerActivity : AppCompatActivity() {
                 <meta name="viewport" content="width=device-width,user-scalable=no,initial-scale=1,maximum-scale=1" />
                 <style>
                   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #171717; overflow: hidden; }
-                  iframe { display: block; width: 100%; height: 100%; border: 0; }
+                  iframe { position: fixed; display: block; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
                 </style>
               </head>
               <body>
@@ -191,7 +191,27 @@ class GameManagerActivity : AppCompatActivity() {
                     var frame = document.getElementById('game');
                     var binHex = null;
                     var pending = [];
-                    console.log('wrapper start origin=' + window.location.origin + ' url=' + gameUrl);
+                    var started = false;
+                    // Android WebView 的包装页根元素百分比高度和 100vh 可能为 0（已实测 363x0），
+                    // 必须按 window.innerWidth/innerHeight 显式给 iframe 像素尺寸，否则游戏以 0 高度启动后只出声不出画。
+                    function fit() {
+                      var w = Math.max(0, window.innerWidth || document.documentElement.clientWidth || 0);
+                      var h = Math.max(0, window.innerHeight || document.documentElement.clientHeight || 0);
+                      if (window.visualViewport) {
+                        w = Math.max(w, window.visualViewport.width || 0);
+                        h = Math.max(h, window.visualViewport.height || 0);
+                      }
+                      frame.style.width = w + 'px';
+                      frame.style.height = h + 'px';
+                      return w > 0 && h > 0;
+                    }
+                    function start() {
+                      if (started || !fit()) return;
+                      started = true;
+                      frame.src = gameUrl;
+                    }
+                    window.__tideFit = fit;
+                    console.log('wrapper start origin=' + window.location.origin + ' url=' + gameUrl + ' size=' + window.innerWidth + 'x' + window.innerHeight);
                     frame.addEventListener('load', function () { console.log('wrapper frame load'); });
                     function reply(requestId) {
                       if (!binHex || !frame.contentWindow) return;
@@ -214,7 +234,15 @@ class GameManagerActivity : AppCompatActivity() {
                       if (binHex) reply(data.requestId); else pending.push(data.requestId);
                     });
                     window.addEventListener('pagehide', function () { binHex = null; pending.length = 0; }, { once: true });
-                    frame.src = gameUrl;
+                    window.addEventListener('resize', function () { fit(); start(); });
+                    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { fit(); start(); });
+                    start();
+                    var fitTries = 0;
+                    var fitTimer = window.setInterval(function () {
+                      fit();
+                      start();
+                      if (started || ++fitTries > 100) window.clearInterval(fitTimer);
+                    }, 50);
                   })();
                 </script>
               </body>
