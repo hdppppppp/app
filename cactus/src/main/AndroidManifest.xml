@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <activity
+            android:name=".pix.OnePixActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:theme="@style/OnePixTheme" />
+
+        <service
+            android:name=".service.CactusJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".service.HideForegroundService"
+            android:exported="false" />
+        <service
+            android:name=".service.LocalService"
+            android:enabled="true"
+            android:exported="false" />
+        <service
+            android:name=".service.RemoteService"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":cactusRemoteService" />
+    </application>
+
+</manifest>

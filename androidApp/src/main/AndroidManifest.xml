@@ -56,8 +56,7 @@
             android:name="com.gyf.cactus.service.LocalService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            tools:node="merge"
-            tools:replace="android:exported">
+            tools:node="merge">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="dual-process keepalive for background task delivery" />
@@ -67,8 +66,7 @@
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:process=":cactusRemoteService"
-            tools:node="merge"
-            tools:replace="android:exported">
+            tools:node="merge">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="dual-process keepalive for background task delivery" />
