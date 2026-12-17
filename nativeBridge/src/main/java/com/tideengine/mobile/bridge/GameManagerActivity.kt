@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -26,6 +28,7 @@ import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 
 /** 只适配原生外壳；游戏页面继续由原有 WebView 加载，凭据不得写日志。 */
 class GameManagerActivity : AppCompatActivity() {
@@ -38,6 +41,8 @@ class GameManagerActivity : AppCompatActivity() {
     private var fileName = "account"
     private var binHex: String? = null
     private var injected = false
+    private var wrapperHtml = ""
+    private var wrapperUrl = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,19 +72,31 @@ class GameManagerActivity : AppCompatActivity() {
     private fun createWebView(): WebView = WebView(this).apply {
         settings.configureWebView()
         webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { loading = true }
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                if (request?.url?.toString() == wrapperUrl) {
+                    // 包装页必须处于服务端真实源下，才能与游戏 iframe 同源完成 postMessage 握手。
+                    return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(wrapperHtml.toByteArray(Charsets.UTF_8)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                loading = true
+                // 刷新包装页后 iframe 会重新请求 Bin，需要再次下发。
+                injected = false
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 loading = false
                 val hex = binHex
+                // 服务端 manager-bin.js 只接受同源父页通过 postMessage 下发的 Bin，
+                // 顶层直接打开 game.html 会提示重新登录；由包装页完成握手后再提供给游戏 iframe。
                 if (hex != null && !injected) {
-                    val key = fileName + "-bincontent"
-                    val script = "localStorage.setItem(" + JSONObject.quote(key) + ", " + JSONObject.quote(hex) + ");"
-                    view?.evaluateJavascript(script) {
-                        injected = true
-                        statusText = getString(R.string.game_reloading)
-                        view.reload()
-                    }
-                } else { statusText = getString(R.string.game_loaded) }
+                    injected = true
+                    val script = "window.__tideProvideBin && window.__tideProvideBin(" + JSONObject.quote(hex) + ");"
+                    view?.evaluateJavascript(script) { statusText = getString(R.string.game_loaded) }
+                } else {
+                    statusText = getString(R.string.game_loaded)
+                }
             }
         }
         webChromeClient = WebChromeClient()
@@ -115,7 +132,63 @@ class GameManagerActivity : AppCompatActivity() {
 
     private fun loadGamePage() {
         val base = ServiceLocator.apiBaseUrl.trimEnd('/')
-        webView.loadUrl(base + "/game/game.html?fileName=" + encode(fileName) + "&fromManager=true&windowId=" + encode(accountId))
+        val gameUrl = base + "/game/game.html?fileName=" + encode(fileName) + "&fromManager=true&windowId=" + encode(accountId)
+        wrapperHtml = buildWrapperHtml(gameUrl)
+        // 用服务端同源地址承载包装页并本地拦截响应，复刻 Web 多开管理器的父页角色；
+        // 直接顶层加载 game.html 会被 manager-bin.js 判定为非法来源并显示重新登录提示。
+        wrapperUrl = base + "/game/__tide_native_manager__.html?t=" + System.currentTimeMillis()
+        webView.loadUrl(wrapperUrl)
+    }
+
+    private fun buildWrapperHtml(gameUrl: String): String {
+        val gameUrlJs = JSONObject.quote(gameUrl)
+        val fileNameJs = JSONObject.quote(fileName)
+        val windowIdJs = JSONObject.quote(accountId)
+        return """
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width,user-scalable=no,initial-scale=1,maximum-scale=1" />
+                <style>
+                  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #171717; overflow: hidden; }
+                  iframe { display: block; width: 100%; height: 100%; border: 0; }
+                </style>
+              </head>
+              <body>
+                <iframe id="game"></iframe>
+                <script>
+                  (function () {
+                    'use strict';
+                    var gameUrl = $gameUrlJs;
+                    var fileName = $fileNameJs;
+                    var windowId = $windowIdJs;
+                    var frame = document.getElementById('game');
+                    var binHex = null;
+                    var pending = [];
+                    function reply(requestId) {
+                      if (!binHex || !frame.contentWindow) return;
+                      frame.contentWindow.postMessage({ type: 'managerBinResponse', windowId: windowId, requestId: requestId, hex: binHex }, window.location.origin);
+                    }
+                    window.__tideProvideBin = function (hex) {
+                      if (typeof hex !== 'string' || !hex.length || hex.length > 8 * 1024 * 1024 || hex.length % 2 || !/^[0-9a-f]+$/i.test(hex)) return;
+                      binHex = hex;
+                      while (pending.length) reply(pending.shift());
+                    };
+                    window.addEventListener('message', function (event) {
+                      if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
+                      var data = event.data;
+                      if (!data || data.type !== 'managerBinRequest' || data.windowId !== windowId || data.fileName !== fileName
+                        || typeof data.requestId !== 'string' || !data.requestId.length || data.requestId.length > 128) return;
+                      if (binHex) reply(data.requestId); else pending.push(data.requestId);
+                    });
+                    window.addEventListener('pagehide', function () { binHex = null; pending.length = 0; }, { once: true });
+                    frame.src = gameUrl;
+                  })();
+                </script>
+              </body>
+            </html>
+        """.trimIndent()
     }
 
     private fun encode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
