@@ -13,6 +13,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Cactus 1.1.3-beta13 只发布到已下线的 JCenter，中央仓库没有制品；
+        // 阿里云 public 是 JCenter 的只读镜像，仅用于解析该依赖。
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
     }
 }
 
