@@ -137,8 +137,9 @@ fun TasksTab(
                 onRefresh()
             }
         },
+        refreshEnabled = !loading,
     ) {
-        if (loading) item { TideLoadingRow(text = stringResource(R.string.tasks_loading)) }
+        if (loading && !refreshing) item { TideLoadingRow(text = stringResource(R.string.tasks_loading)) }
         error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }
         notice?.let { message -> item { TideNoticeBanner(message) } }
         if (!loading && tasks.isEmpty() && error == null) {

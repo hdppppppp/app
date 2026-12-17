@@ -168,6 +168,7 @@ fun AccountsTab(
                 onRefresh()
             }
         },
+        refreshEnabled = !loading,
         overlays = {
             val account = accounts.find { it.id == pendingRemove }
             TideConfirmDialog(
@@ -201,7 +202,7 @@ fun AccountsTab(
             )
         },
     ) {
-        if (loading) item { TideLoadingRow(text = stringResource(R.string.accounts_loading)) }
+        if (loading && !refreshing) item { TideLoadingRow(text = stringResource(R.string.accounts_loading)) }
         error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }
         notice?.let { message -> item { TideNoticeBanner(message) } }
         if (!loading && accounts.isEmpty() && error == null) item { TideEmptyState(stringResource(R.string.accounts_empty)) }

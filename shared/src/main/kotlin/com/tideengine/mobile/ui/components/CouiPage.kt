@@ -40,7 +40,6 @@ import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.FabPosition
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.PullToRefresh
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
@@ -210,6 +209,7 @@ fun CouiPage(
     listState: LazyListState = rememberLazyListState(),
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    refreshEnabled: Boolean = true,
     overlays: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -226,24 +226,18 @@ fun CouiPage(
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
             if (onRefresh != null) {
-                val refreshTexts = listOf(
-                    stringResource(R.string.pull_refresh_down),
-                    stringResource(R.string.pull_refresh_release),
-                    stringResource(R.string.pull_refresh_refreshing),
-                    stringResource(R.string.pull_refresh_complete),
-                )
-                PullToRefresh(
+                TidePullToRefresh(
                     isRefreshing = refreshing,
                     onRefresh = onRefresh,
                     modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight(),
+                    enabled = refreshEnabled,
                     contentPadding = scope.contentPadding,
-                    refreshTexts = refreshTexts,
                 ) {
                     CouiPageList(
                         listState = listState,
                         scope = scope,
                         bottomPadding = bottomPadding,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         content = content,
                     )
                 }

@@ -48,8 +48,9 @@ fun LogsTab(refreshKey: Int, onRefresh: () -> Unit, onSessionExpired: () -> Unit
                 onRefresh()
             }
         },
+        refreshEnabled = !loading,
     ) {
-        if (loading) item { TideLoadingRow(text = stringResource(R.string.logs_loading)) }
+        if (loading && !refreshing) item { TideLoadingRow(text = stringResource(R.string.logs_loading)) }
         error?.let { message -> item { TideErrorBanner(message, onRetry = onRefresh) } }
         if (!loading && logs.isEmpty() && error == null) item { TideEmptyState(stringResource(R.string.logs_empty)) }
         items(logs, key = { it.id }) { LogRow(it) }

@@ -49,6 +49,7 @@ fun RewardsPage(
     var loadMoreLoading by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
+    var appliedFilter by remember { mutableStateOf<RewardGrantStatus?>(statusFilter) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -62,12 +63,15 @@ fun RewardsPage(
     }
 
     LaunchedEffect(statusFilter, refreshKey) {
+        if (appliedFilter != statusFilter) {
+            appliedFilter = statusFilter
+            rewards = emptyList()
+            total = 0
+            page = 1
+        }
         loading = true
         error = null
         notice = null
-        rewards = emptyList()
-        total = 0
-        page = 1
         try {
             val result = ServiceLocator.rewards.listMine(page = 1, pageSize = PAGE_SIZE, status = statusFilter)
             rewards = result.items
@@ -137,6 +141,7 @@ fun RewardsPage(
                 refreshKey++
             }
         },
+        refreshEnabled = !loading,
     ) {
         item(key = "filters") {
             Row(
@@ -158,7 +163,7 @@ fun RewardsPage(
                 }
             }
         }
-        if (loading) item { TideLoadingRow(text = stringResource(R.string.rewards_loading)) }
+        if (loading && !refreshing) item { TideLoadingRow(text = stringResource(R.string.rewards_loading)) }
         error?.let { message -> item { TideErrorBanner(message, onRetry = { refreshKey++ }) } }
         notice?.let { message -> item { TideNoticeBanner(message) } }
         if (!loading && rewards.isEmpty() && error == null) {
