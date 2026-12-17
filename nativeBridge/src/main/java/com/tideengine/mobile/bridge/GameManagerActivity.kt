@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -41,7 +44,9 @@ class GameManagerActivity : AppCompatActivity() {
     private var fileName = "account"
     private var binHex: String? = null
     private var injected = false
+    @Volatile
     private var wrapperHtml = ""
+    @Volatile
     private var wrapperUrl = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,18 +79,29 @@ class GameManagerActivity : AppCompatActivity() {
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 if (request?.url?.toString() == wrapperUrl) {
+                    Log.i("TideGame", "intercept wrapper len=" + wrapperHtml.length)
                     // 包装页必须处于服务端真实源下，才能与游戏 iframe 同源完成 postMessage 握手。
                     return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(wrapperHtml.toByteArray(Charsets.UTF_8)))
                 }
                 return super.shouldInterceptRequest(view, request)
             }
 
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                Log.w("TideGame", "error main=" + request?.isForMainFrame + " url=" + request?.url + " code=" + error?.errorCode + " desc=" + error?.description)
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                Log.w("TideGame", "httpError main=" + request?.isForMainFrame + " url=" + request?.url + " status=" + errorResponse?.statusCode)
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                Log.i("TideGame", "pageStarted url=" + url)
                 loading = true
                 // 刷新包装页后 iframe 会重新请求 Bin，需要再次下发。
                 injected = false
             }
             override fun onPageFinished(view: WebView?, url: String?) {
+                Log.i("TideGame", "pageFinished url=" + url + " hexLen=" + (binHex?.length ?: -1) + " injected=" + injected)
                 loading = false
                 val hex = binHex
                 // 服务端 manager-bin.js 只接受同源父页通过 postMessage 下发的 Bin，
@@ -93,13 +109,21 @@ class GameManagerActivity : AppCompatActivity() {
                 if (hex != null && !injected) {
                     injected = true
                     val script = "window.__tideProvideBin && window.__tideProvideBin(" + JSONObject.quote(hex) + ");"
-                    view?.evaluateJavascript(script) { statusText = getString(R.string.game_loaded) }
+                    view?.evaluateJavascript(script) { result ->
+                        Log.i("TideGame", "provideResult=" + result)
+                        statusText = getString(R.string.game_loaded)
+                    }
                 } else {
                     statusText = getString(R.string.game_loaded)
                 }
             }
         }
-        webChromeClient = WebChromeClient()
+        webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                Log.i("TideGame", "console " + consoleMessage.message() + " @" + consoleMessage.lineNumber())
+                return true
+            }
+        }
     }
 
     private fun loadBin() {
@@ -166,16 +190,22 @@ class GameManagerActivity : AppCompatActivity() {
                     var frame = document.getElementById('game');
                     var binHex = null;
                     var pending = [];
+                    console.log('wrapper start origin=' + window.location.origin + ' url=' + gameUrl);
+                    frame.addEventListener('load', function () { console.log('wrapper frame load'); });
                     function reply(requestId) {
                       if (!binHex || !frame.contentWindow) return;
+                      console.log('wrapper reply requestId=' + requestId);
                       frame.contentWindow.postMessage({ type: 'managerBinResponse', windowId: windowId, requestId: requestId, hex: binHex }, window.location.origin);
                     }
                     window.__tideProvideBin = function (hex) {
-                      if (typeof hex !== 'string' || !hex.length || hex.length > 8 * 1024 * 1024 || hex.length % 2 || !/^[0-9a-f]+$/i.test(hex)) return;
+                      console.log('wrapper provide len=' + (hex && hex.length));
+                      if (typeof hex !== 'string' || !hex.length || hex.length > 8 * 1024 * 1024 || hex.length % 2 || !/^[0-9a-f]+$/i.test(hex)) return 'invalid';
                       binHex = hex;
                       while (pending.length) reply(pending.shift());
+                      return 'ok';
                     };
                     window.addEventListener('message', function (event) {
+                      console.log('wrapper msg origin=' + event.origin + ' sameSource=' + (event.source === frame.contentWindow) + ' type=' + (event.data && event.data.type));
                       if (event.origin !== window.location.origin || event.source !== frame.contentWindow) return;
                       var data = event.data;
                       if (!data || data.type !== 'managerBinRequest' || data.windowId !== windowId || data.fileName !== fileName
