@@ -196,6 +196,7 @@ internal class InvisibleCapVerifier(private val auth: AuthRepository) {
         targetUrl: String,
         result: CompletableDeferred<String>,
     ): WebView = WebView(context).apply {
+        val resourceLoader = if (policy.usesLocalOrigin) CapResourceLoader(policy) else null
         settings.apply {
             // CAP 的模块脚本与 Worker 需要 JS；文件访问、混合内容与弹窗始终禁止。
             javaScriptEnabled = true
@@ -252,7 +253,15 @@ internal class InvisibleCapVerifier(private val auth: AuthRepository) {
                 return true
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (policy.allowsRequest(request.url.toString(), request.method, request.isForMainFrame)) return null
+                if (policy.allowsRequest(request.url.toString(), request.method, request.isForMainFrame)) {
+                    if (resourceLoader == null) return null
+                    val resource = resourceLoader.load(request.url.toString(), request.isForMainFrame)
+                    if (resource != null) {
+                        return WebResourceResponse(resource.mimeType, resource.encoding, 200, "OK",
+                            mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
+                            ByteArrayInputStream(resource.bytes))
+                    }
+                }
                 if (request.isForMainFrame) view.post { fail(result) }
                 return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }

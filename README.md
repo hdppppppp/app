@@ -100,7 +100,8 @@ App 登录令牌的 `aud` 为 `tide-app`，不能用于 Web API；旧版令牌�
 
 - 登录（用户名/邮箱 + 密码）、注册、邮箱验证码、Token 使用 Android Keystore AES-256-GCM 加密保存
 - 密码登录与邮箱验证码支持 CAP 无感验证及滑块兜底：1dp、alpha 0.01、无触摸和辅助功能焦点的 WebView
-  加载当前 HTTPS 服务端的 `/cap-embed.html`，不显示验证码、网页或验证弹窗；
+  加载当前服务端的 `/cap-embed.html`；局域网 HTTP 通过单次隔离的本地 HTTPS 来源运行，
+  不显示验证码、网页或验证弹窗；
   只在现有按钮 loading 内完成，结果通过一次性 `capToken` / `nextCaptchaToken` 提交给后端
 - 会话恢复：启动读取 `/api/app/v1/auth/me`，401 自动回到登录页
 - 局域网服务发现：启动自动探测服务端（记忆地址 → UDP 广播 → 子网扫描 → 构建期默认值），
@@ -155,7 +156,7 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
   静音/全屏拦截尚未迁移。
 - Gitea 登录、任务创建/编辑、登录会话管理未做界面。
 - 响应式布局已支持手机浮动导航和宽屏侧栏；大字体、分屏和无障碍读屏仍需真机验收。
-- `shared` 已有 CAP HTTPS 来源与资源白名单单元测试；其他业务纯函数后续补 Kotlin 测试。
+- `shared` 已有 CAP 来源、静态资源映射与容量边界单元测试；其他业务纯函数后续补 Kotlin 测试。
 - `androidApp` release 暂时关闭 R8，确认 COUI / Compose 资源不被裁剪后再开启。
 - Manifest 开启 `usesCleartextTraffic` 以兼容可能的内网 http 服务；生产应改为
   `network_security_config` 白名单。
@@ -166,10 +167,14 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 
 ### CAP 隐藏验证容器
 
-- 服务端需部署主仓 CAP 接入版本及用户端多入口构建，提供 HTTPS
+- 服务端需部署主仓 CAP 接入版本及用户端多入口构建，提供
   `/cap-embed.html` 与 `/assets/*`，CAP API 使用独立的 `/api/app/v1/auth/cap/*`。
   H5 使用官方 invisible 模式，widget 和 WASM 随站点构建，不走外部 CDN。
-- WebView 只允许加载同源验证页和打包资源，不允许直接访问任何 API；挑战与兑换
+- HTTPS 服务直接加载同源验证页和打包资源；HTTP 服务为每次验证生成独立的
+  `https://<随机值>.tide-cap.invalid` 渲染来源，原生层仅映射所选服务端的同路径静态资源。
+  不跟随重定向，不附加登录凭据或 Cookie；单文件 4 MiB、单次累计 8 MiB、最多 32 次资源请求，
+  连接/读取超时 5 秒且响应体读取限时 10 秒。该来源仅提供安全渲染上下文，不为 HTTP 传输加密。
+- WebView 不允许直接访问任何 API；挑战与兑换
   通过当前尝试绑定的消息桥交给原生 `AuthRepository` 发起，校验用途、账号、客户端、
   挑战令牌格式和答案数量。原生任务在尝试结束时取消，不保留验证结果。
 - 登录时读取 `/api/app/v1/auth/options` 的 `capEnabled`；启用时先无感求解再提交登录，
@@ -180,14 +185,15 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 - 只启用 JavaScript、DOM Storage 与普通网络请求；关闭文件/内容访问、混合内容、
   地理位置、自动播放与弹窗，拒绝相机/麦克风等权限、文件选择、下载及 JS 对话框。
 - 只使用 AndroidX `WebViewCompat.addWebMessageListener`，不降级到
-  `addJavascriptInterface`。桥接规则只包含当前服务端精确 HTTPS 源（含端口），
+  `addJavascriptInterface`。桥接规则只包含本次精确渲染源（含端口），
   回调同时校验主框架、页面 URL、随机请求 ID、协议版本及令牌格式；令牌只存在当前请求内存。
-- WebView 禁止所有页面导航，只允许加载验证页、同源打包脚本/CSS/WASM 与两条 CAP POST；
+- WebView 禁止所有页面导航，只允许加载验证页与同源打包脚本/CSS/WASM；
   H5 CSP 进一步限制脚本、Worker 和请求源。证书错误与客户端证书请求一律取消。
 - 1dp 容器保持挂载、VISIBLE 且不为 GONE，不占用焦点、不弹出窗口；60 秒超时、退出登录页、
   取消协程或渲染进程退出后销毁 WebView、移除消息桥并终止 Worker。
-- CAP 开启时必须使用 HTTPS 服务地址。局域网 HTTP 只在服务端显式关闭 CAP 时兼容，
-  不对 HTTP、过旧 WebView 或验证失败自动放行；登录失败沿用原表单错误，不显示验证码内容。
+- CAP 开启时兼容 HTTPS 与局域网 HTTP 服务地址；HTTP 不开放混合内容或直接 HTTP 页面加载，
+  也不关闭 CAP、忽略证书错误或在验证失败时放行。过旧 WebView 仍拒绝验证；
+  登录失败沿用原表单错误，不显示验证码内容。
   云端单元测试与 lint 不代表完成厂商 WebView、省电策略或真机端到端验收。
 
 - 不提交 `.env`、token、Bin、LoginBuffer、密码、抓包数据。
