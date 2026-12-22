@@ -34,23 +34,35 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.tideengine.mobile.api.ApiException
 import com.tideengine.mobile.api.dto.CapChallengeDto
+import com.tideengine.mobile.api.dto.CapContextRequest
+import com.tideengine.mobile.api.dto.CapRedeemRequest
+import com.tideengine.mobile.data.AuthRepository
 import java.io.ByteArrayInputStream
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 private const val BRIDGE_NAME = "CapBridge"
 
 /** WebView、消息桥与令牌均只存活于当前登录尝试；不得记录或持久化令牌。 */
-internal class InvisibleCapVerifier {
+internal class InvisibleCapVerifier(private val auth: AuthRepository) {
     private var container: FrameLayout? = null
     private var activeView: WebView? = null
     private var pending: CompletableDeferred<String>? = null
@@ -89,6 +101,8 @@ internal class InvisibleCapVerifier {
             val result = CompletableDeferred<String>()
             val requestId = UUID.randomUUID().toString()
             val targetUrl = "${policy.pageUrl}#$requestId"
+            val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val apiRequests = mutableSetOf<String>()
             var view: WebView? = null
             pending = result
             try {
@@ -104,7 +118,7 @@ internal class InvisibleCapVerifier {
                             message.type != WebMessageCompat.TYPE_STRING || !result.isActive
                         ) return@addWebMessageListener
                         val raw = message.data ?: return@addWebMessageListener
-                        when (val payload = parseCapMessage(raw, requestId)) {
+                        when (val payload = parseCapMessage(raw, requestId, CapBridgeContext(action, subject))) {
                             CapBridgeResult.Ready -> reply.postMessage(buildJsonObject {
                                 put("version", 1)
                                 put("id", requestId)
@@ -115,6 +129,24 @@ internal class InvisibleCapVerifier {
                                     put("capChallenge", Json.encodeToJsonElement(CapChallengeDto.serializer(), capChallenge))
                                 }
                             }.toString())
+                            is CapBridgeResult.ApiRequest -> {
+                                val apiRequest = payload.request
+                                if (apiRequests.isNotEmpty() || !apiRequests.add(apiRequest.requestId)) return@addWebMessageListener
+                                bridgeScope.launch {
+                                    val response = performCapRequest(apiRequest)
+                                    apiRequests.remove(apiRequest.requestId)
+                                    if (sourceView === activeView && result.isActive) {
+                                        reply.postMessage(buildJsonObject {
+                                            put("version", 1)
+                                            put("id", requestId)
+                                            put("type", "api-response")
+                                            put("requestId", apiRequest.requestId)
+                                            put("status", response.first)
+                                            put("body", response.second)
+                                        }.toString())
+                                    }
+                                }
+                            }
                             is CapBridgeResult.Solved -> result.complete(payload.token)
                             CapBridgeResult.Failed -> fail(result)
                             null -> Unit
@@ -125,11 +157,35 @@ internal class InvisibleCapVerifier {
                     result.await()
                 }
             } finally {
+                bridgeScope.cancel()
                 result.cancel()
                 pending = null
                 view?.let(::release)
             }
         }
+    }
+
+    private suspend fun performCapRequest(request: CapApiRequest): Pair<Int, JsonElement> = try {
+        when (request.operation) {
+            "challenge" -> 200 to Json.encodeToJsonElement(auth.capChallenge(Json.decodeFromJsonElement<CapContextRequest>(request.input)))
+            "redeem" -> 200 to Json.encodeToJsonElement(auth.capRedeem(Json.decodeFromJsonElement<CapRedeemRequest>(request.input)))
+            else -> 400 to capError(400, "BAD_REQUEST", "验证请求格式不正确")
+        }
+    } catch (error: ApiException) {
+        val status = error.status.takeIf { it in 400..599 } ?: 503
+        val body = error.payload?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+            ?: capError(status, error.code ?: "SERVICE_UNAVAILABLE", error.message)
+        status to body
+    } catch (_: Throwable) {
+        503 to capError(503, "SERVICE_UNAVAILABLE", "人机验证服务暂不可用，请稍后重试")
+    }
+
+    private fun capError(status: Int, code: String, message: String): JsonElement = buildJsonObject {
+        put("defined", false)
+        put("code", code)
+        put("status", status)
+        put("message", message.take(200))
+        put("data", JsonNull)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

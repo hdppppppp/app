@@ -269,6 +269,25 @@ data class CapPuzzleDto(
     val d: Int,
 )
 
+@Serializable
+data class CapContextRequest(
+    val action: String,
+    val subject: String,
+    val client: String = "android",
+)
+
+@Serializable
+data class CapRedeemRequest(
+    val token: String,
+    val solutions: List<Long>,
+)
+
+@Serializable
+data class CapRedeemResponse(
+    val success: Boolean = false,
+    val token: String,
+    val expires: Long,
+)
 /** 服务端下发的 CAP 挑战，Android WebView 嵌入页需原样回传。 */
 @Serializable
 data class CapChallengeDto(

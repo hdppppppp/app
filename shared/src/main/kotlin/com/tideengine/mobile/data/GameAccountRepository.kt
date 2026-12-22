@@ -10,39 +10,39 @@ import com.tideengine.mobile.api.dto.TaskSwitchDto
 import com.tideengine.mobile.api.dto.UpdateTaskSwitchRequest
 
 class GameAccountRepository(private val api: ApiClient) {
-    suspend fun list(): List<GameAccountDto> = api.get("/api/game-accounts")
+    suspend fun list(): List<GameAccountDto> = api.get("/game-accounts")
 
     /** 兑换激活码，返回该账号更新后的服务有效期。 */
     suspend fun redeem(gameAccountId: String, code: String): AccountActivationDto =
         api.postJson(
-            "/api/account-activation/redeem",
+            "/account-activation/redeem",
             AccountActivationRequest(gameAccountId = gameAccountId, code = code.trim()),
         )
 
     suspend fun binFile(id: String): GameAccountBinDto =
-        api.get("/api/game-accounts/$id/bin")
+        api.get("/game-accounts/$id/bin")
 
     suspend fun setPrimary(id: String): GameAccountDto =
-        api.post("/api/game-accounts/$id/primary")
+        api.post("/game-accounts/$id/primary")
 
     suspend fun remove(id: String): SuccessResponse =
-        api.delete("/api/game-accounts/$id")
+        api.delete("/game-accounts/$id")
 
-    suspend fun listSwitches(): List<TaskSwitchDto> = api.get("/api/task-switches")
+    suspend fun listSwitches(): List<TaskSwitchDto> = api.get("/task-switches")
 
     suspend fun switches(gameAccountId: String): List<TaskSwitchDto> =
-        api.get("/api/game-accounts/$gameAccountId/task-switches")
+        api.get("/game-accounts/$gameAccountId/task-switches")
 
     suspend fun enableSwitch(gameAccountId: String, handlerType: String): TaskSwitchDto =
-        api.post("/api/game-accounts/$gameAccountId/task-switches/$handlerType/enable")
+        api.post("/game-accounts/$gameAccountId/task-switches/$handlerType/enable")
 
     suspend fun disableSwitch(gameAccountId: String, handlerType: String): TaskSwitchDto =
-        api.post("/api/game-accounts/$gameAccountId/task-switches/$handlerType/disable")
+        api.post("/game-accounts/$gameAccountId/task-switches/$handlerType/disable")
 
     suspend fun updateSwitch(
         gameAccountId: String,
         handlerType: String,
         request: UpdateTaskSwitchRequest,
     ): TaskSwitchDto =
-        api.patchJson("/api/game-accounts/$gameAccountId/task-switches/$handlerType", request)
+        api.patchJson("/game-accounts/$gameAccountId/task-switches/$handlerType", request)
 }

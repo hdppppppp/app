@@ -16,8 +16,9 @@ internal class CapOriginPolicy(baseUrl: String) {
         require(port in 1..65535)
     }
 
+    val pathPrefix: String = base.rawPath?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: ""
     val origin: String = URI("https", null, host, if (port == 443) -1 else port, null, null, null).toASCIIString()
-    val pageUrl: String = "$origin/cap-embed.html"
+    val pageUrl: String = "$origin$pathPrefix/cap-embed.html"
 
     fun matchesOrigin(url: String): Boolean = runCatching {
         val candidate = URI(url)
@@ -26,16 +27,15 @@ internal class CapOriginPolicy(baseUrl: String) {
             (if (candidate.port == -1) 443 else candidate.port) == port
     }.getOrDefault(false)
 
-    /** 桥接页仅需要本页、打包资源和两条 CAP 接口，不开放站内其他业务接口。 */
+    /** 验证页只加载同源打包资源；CAP API 由原生层经 App 客户端转发。 */
     fun allowsRequest(url: String, method: String, isMainFrame: Boolean): Boolean = runCatching {
         if (!matchesOrigin(url)) return false
         val candidate = URI(url)
         if (candidate.rawQuery != null) return false
         val path = candidate.rawPath
         when {
-            isMainFrame -> method == "GET" && path == "/cap-embed.html"
-            method == "GET" -> Regex("/assets/[A-Za-z0-9._-]+\\.(js|css|wasm)").matches(path)
-            method == "POST" -> path == "/api/auth/cap/challenge" || path == "/api/auth/cap/redeem"
+            isMainFrame -> method == "GET" && path == "$pathPrefix/cap-embed.html"
+            method == "GET" && path.startsWith("$pathPrefix/assets/") -> Regex("/assets/[A-Za-z0-9._-]+\\.(js|css|wasm)").matches(path.removePrefix(pathPrefix))
             else -> false
         }
     }.getOrDefault(false)

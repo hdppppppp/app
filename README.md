@@ -78,6 +78,11 @@ gradle wrapper --gradle-version 9.6.1
 业务服务协议细节见主仓 Wiki「移动端局域网服务发现」。服务端需同时托管
 Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 
+业务请求统一使用独立 App API `/api/app/v1/*`，不再调用 Web API。
+各 Repository 只传 `/auth/me` 这类资源路径，由 `ApiClient` 添加 App 前缀；
+旧共享或 Web 前缀会被拒绝。头像静态文件与 `/api/v1/app/discover` 保持原地址。
+App 登录令牌的 `aud` 为 `tide-app`，不能用于 Web API；旧版令牌需要重新登录。
+
 ### 安全边界与公共网络模式
 
 `app == "tide-engine"` 只是协议约定，不是身份认证——不可信 Wi-Fi 下恶意设备
@@ -97,7 +102,7 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 - 密码登录与邮箱验证码支持 CAP 无感验证及滑块兜底：1dp、alpha 0.01、无触摸和辅助功能焦点的 WebView
   加载当前 HTTPS 服务端的 `/cap-embed.html`，不显示验证码、网页或验证弹窗；
   只在现有按钮 loading 内完成，结果通过一次性 `capToken` / `nextCaptchaToken` 提交给后端
-- 会话恢复：启动读取 `/api/auth/me`，401 自动回到登录页
+- 会话恢复：启动读取 `/api/app/v1/auth/me`，401 自动回到登录页
 - 局域网服务发现：启动自动探测服务端（记忆地址 → UDP 广播 → 子网扫描 → 构建期默认值），
   探测中显示连接页并支持手动输入地址，命中后持久化
 - 用户头像：我的页显示服务端头像（加载失败回退首字母）、本地选图（系统照片选择器，
@@ -162,9 +167,12 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 ### CAP 隐藏验证容器
 
 - 服务端需部署主仓 CAP 接入版本及用户端多入口构建，提供 HTTPS
-  `/cap-embed.html`、`/assets/*` 与 `/api/auth/cap/challenge`、`/api/auth/cap/redeem`。
+  `/cap-embed.html` 与 `/assets/*`，CAP API 使用独立的 `/api/app/v1/auth/cap/*`。
   H5 使用官方 invisible 模式，widget 和 WASM 随站点构建，不走外部 CDN。
-- 登录时读取 `/api/auth/options` 的 `capEnabled`；启用时先无感求解再提交登录，
+- WebView 只允许加载同源验证页和打包资源，不允许直接访问任何 API；挑战与兑换
+  通过当前尝试绑定的消息桥交给原生 `AuthRepository` 发起，校验用途、账号、客户端、
+  挑战令牌格式和答案数量。原生任务在尝试结束时取消，不保留验证结果。
+- 登录时读取 `/api/app/v1/auth/options` 的 `capEnabled`；启用时先无感求解再提交登录，
   每次登录尝试使用新挑战和令牌，失败不复用。旧服务端或显式关闭 CAP 时不创建 WebView。
 - H5 加载后先发送 ready，经已校验来源的原生 reply 通道获得登录用途和账号标识，
   账号不写入 URL；后端把令牌绑定到用途与账号摘要，TTL 为 120 秒。移动端使用 12 bit

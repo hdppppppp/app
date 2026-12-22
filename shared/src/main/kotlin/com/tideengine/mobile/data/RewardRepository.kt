@@ -12,7 +12,7 @@ class RewardRepository(private val api: ApiClient) {
         pageSize: Int = 20,
         status: RewardGrantStatus? = null,
     ): Paged<RewardGrantDto> = api.get(
-        "/api/rewards/mine",
+        "/rewards/mine",
         buildMap {
             put("page", page.toString())
             put("pageSize", pageSize.toString())
@@ -21,10 +21,10 @@ class RewardRepository(private val api: ApiClient) {
     )
 
     suspend fun detailMine(id: String): RewardGrantDto =
-        api.get("/api/rewards/mine/$id")
+        api.get("/rewards/mine/$id")
 
     suspend fun claim(id: String): RewardGrantDto =
-        api.post("/api/rewards/mine/$id/claim")
+        api.post("/rewards/mine/$id/claim")
 }
 
 private fun RewardGrantStatus.apiValue(): String = when (this) {

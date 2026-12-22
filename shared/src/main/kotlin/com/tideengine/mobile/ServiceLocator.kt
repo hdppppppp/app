@@ -45,7 +45,7 @@ object ServiceLocator {
         tasks = TaskRepository(api)
         logs = OperationLogRepository(api)
         rewards = RewardRepository(api)
-        capVerifier = InvisibleCapVerifier()
+        capVerifier = InvisibleCapVerifier(auth)
         initialized = true
     }
 

@@ -3,6 +3,10 @@ package com.tideengine.mobile.data
 import com.tideengine.mobile.api.ApiClient
 import com.tideengine.mobile.api.dto.AuthOptions
 import com.tideengine.mobile.api.dto.AuthResponse
+import com.tideengine.mobile.api.dto.CapChallengeDto
+import com.tideengine.mobile.api.dto.CapContextRequest
+import com.tideengine.mobile.api.dto.CapRedeemRequest
+import com.tideengine.mobile.api.dto.CapRedeemResponse
 import com.tideengine.mobile.api.dto.ChangePasswordRequest
 import com.tideengine.mobile.api.dto.EmailCodeRequest
 import com.tideengine.mobile.api.dto.EmailCodeResponse
@@ -23,11 +27,17 @@ import com.tideengine.mobile.auth.SavedAccount
 import com.tideengine.mobile.auth.TokenStorage
 
 class AuthRepository(private val api: ApiClient) {
-    suspend fun options(): AuthOptions = api.get("/api/auth/options")
+    suspend fun options(): AuthOptions = api.get("/auth/options")
+
+    suspend fun capChallenge(input: CapContextRequest): CapChallengeDto =
+        api.postJson("/auth/cap/challenge", input)
+
+    suspend fun capRedeem(input: CapRedeemRequest): CapRedeemResponse =
+        api.postJson("/auth/cap/redeem", input)
 
     suspend fun login(identifier: String, password: String, rememberMe: Boolean = false, capToken: String? = null): AuthResponse {
         val request = LoginRequest(identifier = identifier, password = password, rememberMe = rememberMe, capToken = capToken)
-        val response: AuthResponse = api.postJson("/api/auth/login", request)
+        val response: AuthResponse = api.postJson("/auth/login", request)
         TokenStorage.save(response.accessToken)
         rememberAccount(response.user, response.accessToken)
         return response
@@ -50,7 +60,7 @@ class AuthRepository(private val api: ApiClient) {
             emailCode = emailCode,
             capToken = capToken,
         )
-        val response: AuthResponse = api.postJson("/api/auth/register", request)
+        val response: AuthResponse = api.postJson("/auth/register", request)
         TokenStorage.save(response.accessToken)
         rememberAccount(response.user, response.accessToken)
         return response
@@ -58,18 +68,18 @@ class AuthRepository(private val api: ApiClient) {
 
     suspend fun sendEmailCode(email: String, nextCaptchaToken: String): EmailCodeResponse =
         api.postJson(
-            "/api/auth/email-code",
+            "/auth/email-code",
             EmailCodeRequest(email = email, nextCaptchaToken = nextCaptchaToken),
         )
 
     suspend fun nextCaptchaChallenge(email: String): NextCaptchaChallengeResponse =
         api.postJson(
-            "/api/auth/next-captcha/challenge",
+            "/auth/next-captcha/challenge",
             NextCaptchaChallengeRequest(email = email),
         )
 
     suspend fun nextCaptchaVerify(request: NextCaptchaVerifyRequest): NextCaptchaVerifyResult =
-        api.postJson("/api/auth/next-captcha/verify", request)
+        api.postJson("/auth/next-captcha/verify", request)
 
     suspend fun nextCaptchaVerify(
         challengeId: String,
@@ -87,7 +97,7 @@ class AuthRepository(private val api: ApiClient) {
     )
 
     suspend fun me(): PublicUser {
-        val user: PublicUser = api.get("/api/auth/me")
+        val user: PublicUser = api.get("/auth/me")
         // 多账号版本的存量迁移：保险库里没有当前用户条目时，把旧单 token 存储建档
         AccountVaultStorage.migrateLegacy(TokenStorage.load(), user.toSavedAccount(TokenStorage.load().orEmpty()))
         return user
@@ -96,7 +106,7 @@ class AuthRepository(private val api: ApiClient) {
     /** 与 Web 端一致：本地裁剪压缩好的 256×256 JPEG data URL。 */
     suspend fun updateAvatar(imageDataUrl: String): PublicUser {
         val updated = api.putJson<UpdateAvatarRequest, PublicUser>(
-            "/api/auth/avatar",
+            "/auth/avatar",
             UpdateAvatarRequest(image = imageDataUrl),
         )
         syncVaultUser(updated)
@@ -104,14 +114,14 @@ class AuthRepository(private val api: ApiClient) {
     }
 
     suspend fun resetAvatar(): PublicUser {
-        val updated = api.delete<PublicUser>("/api/auth/avatar")
+        val updated = api.delete<PublicUser>("/auth/avatar")
         syncVaultUser(updated)
         return updated
     }
 
     suspend fun changePassword(currentPassword: String, newPassword: String) {
         api.patchJson<ChangePasswordRequest, SuccessResponse>(
-            "/api/auth/password",
+            "/auth/password",
             ChangePasswordRequest(currentPassword = currentPassword, newPassword = newPassword),
         )
     }
@@ -119,7 +129,7 @@ class AuthRepository(private val api: ApiClient) {
     /** 与 Web 端一致：仅更新显示名称（邮箱当前不支持自助修改）。 */
     suspend fun updateProfile(displayName: String): PublicUser {
         val updated = api.patchJson<UpdateProfileRequest, PublicUser>(
-            "/api/auth/profile",
+            "/auth/profile",
             UpdateProfileRequest(displayName = displayName),
         )
         syncVaultUser(updated)
