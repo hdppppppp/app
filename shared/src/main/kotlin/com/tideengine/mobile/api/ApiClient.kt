@@ -23,7 +23,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /**
- * 对应 Web 端 client.ts：baseUrl 指向服务端根地址，路径统一以 /api 开头。
+ * baseUrl 指向服务端根地址，业务资源路径统一拼接为 /api/app/v1 下的独立端点。
  * token 由 TokenStorage 提供，401 时清空并通知外层回到登录页。
  *
  * baseUrl 可在运行时切换（局域网服务发现完成后调用 [useBaseUrl]）：各仓库
@@ -123,7 +123,7 @@ class ApiClient(
     ): HttpResponse {
         val url = buildString {
             append(root)
-            append(if (path.startsWith('/')) path else "/$path")
+            append(appApiPath(path))
             val pairs = query.filterValues { it != null }
             if (pairs.isNotEmpty()) {
                 append('?')

@@ -14,7 +14,7 @@ class OperationLogRepository(private val api: ApiClient) {
         handlerType: String? = null,
         gameAccountId: String? = null,
     ): Paged<OperationLogDto> = api.get(
-        "/api/operation-logs",
+        "/operation-logs",
         buildMap {
             put("page", page.toString())
             put("pageSize", pageSize.toString())

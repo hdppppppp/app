@@ -16,7 +16,7 @@ class TaskRepository(private val api: ApiClient) {
         enabled: Boolean? = null,
         handlerType: String? = null,
     ): Paged<TaskDto> = api.get(
-        "/api/tasks",
+        "/tasks",
         buildMap {
             put("page", page.toString())
             put("pageSize", pageSize.toString())
@@ -26,27 +26,27 @@ class TaskRepository(private val api: ApiClient) {
         },
     )
 
-    suspend fun handlers(): TaskHandlersResponse = api.get("/api/tasks/handlers")
+    suspend fun handlers(): TaskHandlersResponse = api.get("/tasks/handlers")
 
-    suspend fun detail(id: String): TaskDto = api.get("/api/tasks/$id")
+    suspend fun detail(id: String): TaskDto = api.get("/tasks/$id")
 
     /** 更新任务配置；目前客户端只用于切换七日奖励的 dryRun 参数。 */
     suspend fun update(id: String, request: UpdateTaskRequest): TaskDto =
-        api.patchJson("/api/tasks/$id", request)
+        api.patchJson("/tasks/$id", request)
 
     suspend fun setEnabled(id: String, enabled: Boolean): TaskDto =
-        api.post(if (enabled) "/api/tasks/$id/enable" else "/api/tasks/$id/disable")
+        api.post(if (enabled) "/tasks/$id/enable" else "/tasks/$id/disable")
 
-    suspend fun run(id: String): TaskExecutionDto? = api.post("/api/tasks/$id/run")
+    suspend fun run(id: String): TaskExecutionDto? = api.post("/tasks/$id/run")
 
     suspend fun executions(
         id: String,
         page: Int = 1,
         pageSize: Int = 20,
     ): Paged<TaskExecutionDto> = api.get(
-        "/api/tasks/$id/executions",
+        "/tasks/$id/executions",
         mapOf("page" to page.toString(), "pageSize" to pageSize.toString()),
     )
 
-    suspend fun remove(id: String): SuccessResponse = api.delete("/api/tasks/$id")
+    suspend fun remove(id: String): SuccessResponse = api.delete("/tasks/$id")
 }
