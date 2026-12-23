@@ -2,10 +2,6 @@ name: Rust transport
 
 on:
   workflow_call:
-  pull_request:
-    paths:
-      - 'rust/**'
-      - '.github/workflows/rust-transport.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,9 +36,6 @@ jobs:
           node-version: '22'
       - name: Prepare pinned Rust toolchain
         run: rustup show active-toolchain
-      - name: Generate initial lock for review
-        run: |
-          if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
       - name: Verify Rust core and native bindings
         run: |
           cargo fmt --all
@@ -96,7 +89,6 @@ jobs:
           rustup show active-toolchain
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --version 3.5.4 --locked
-          if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -p 26 -o artifacts/jniLibs build --release -p tide-transport-jni --locked
           cp Cargo.lock artifacts/Cargo.lock
       - uses: actions/upload-artifact@v4

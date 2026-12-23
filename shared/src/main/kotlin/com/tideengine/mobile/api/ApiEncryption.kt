@@ -30,7 +30,7 @@ private const val ENCRYPTED_TYPE = "tide-api+jwe"
 private val protocolJson = Json { encodeDefaults = true; explicitNulls = false }
 
 @Serializable
-internal data class EncryptionConfig(val version: Int, val mode: String, val key: JsonObject? = null)
+internal data class EncryptionConfig(val version: Int, val mode: String, val key: JsonObject? = null, val noise: NoiseConfig? = null)
 
 @Serializable
 internal data class EncryptedRequest(
@@ -61,6 +61,9 @@ internal data class EncryptedResponse(
 internal class ApiEncryption(private val http: HttpClient, private val required: Boolean) {
     private val mutex = Mutex()
     private var cached: Pair<String, EncryptionConfig>? = null
+    private val noise = NoiseEncryption(http)
+
+    suspend fun invalidate() = mutex.withLock { cached = null }
 
     suspend fun config(origin: String): EncryptionConfig = mutex.withLock {
         cached?.takeIf { it.first == origin }?.second ?: run {
@@ -71,14 +74,16 @@ internal class ApiEncryption(private val http: HttpClient, private val required:
             val config = protocolJson.decodeFromString<EncryptionConfig>(text)
             check(config.version == 1 && config.mode in setOf("off", "optional", "required"))
             check(!required || config.mode != "off")
-            if (config.mode != "off") publicKey(config)
+            if (config.mode != "off" && config.noise == null) publicKey(config)
+            check(config.key == null || config.noise == null)
             cached = origin to config
             config
         }
     }
 
-    suspend fun prepare(config: EncryptionConfig, method: String, url: String, token: String?, body: String?): PendingEncryption =
+    suspend fun prepare(config: EncryptionConfig, method: String, url: String, token: String?, body: String?, origin: String? = null): PendingApiEncryption =
         withContext(Dispatchers.Default) {
+            config.noise?.let { return@withContext noise.prepare(checkNotNull(origin), it, method, url, token, body) }
             val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
             try {
                 val id = UUID.randomUUID().toString()
@@ -102,8 +107,17 @@ internal class ApiEncryption(private val http: HttpClient, private val required:
     }
 }
 
-internal class PendingEncryption(private val id: String, private val key: ByteArray, val wire: String) : AutoCloseable {
-    suspend fun open(text: String): EncryptedResponse = withContext(Dispatchers.Default) {
+internal interface PendingApiEncryption : AutoCloseable {
+    val wire: String
+    val endpoint: String
+    val mediaType: String
+    suspend fun open(text: String): EncryptedResponse
+}
+
+internal class PendingEncryption(private val id: String, private val key: ByteArray, override val wire: String) : PendingApiEncryption {
+    override val endpoint = "/api/app/v1/transport"
+    override val mediaType = ENCRYPTED_MEDIA_TYPE
+    override suspend fun open(text: String): EncryptedResponse = withContext(Dispatchers.Default) {
         check(text.length <= ENCRYPTED_MAX_BYTES)
         val jwe = JWEObject.parse(text)
         check(jwe.header.algorithm == JWEAlgorithm.DIR && jwe.header.encryptionMethod == EncryptionMethod.A256GCM &&

@@ -11,8 +11,10 @@ plugins {
 android {
     namespace = "com.tideengine.mobile.shared"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("rust/artifacts/android/jniLibs"))
 
     defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
         minSdk = libs.versions.minSdk.get().toInt()
         buildConfigField("boolean", "API_ENCRYPTION_REQUIRED", providers.gradleProperty("tideApiEncryptionRequired")
             .map { it.toBooleanStrict() }.getOrElse(false).toString())
@@ -61,6 +63,14 @@ dependencies {
 
 // 互通地址只属于本次 CI 回环服务，变化时必须重新执行测试，不能复用未联网的测试缓存。
 tasks.withType<Test>().configureEach {
+    providers.environmentVariable("TIDE_NOISE_JNI").orNull?.let {
+        systemProperty("tide.noise.jni", it)
+        inputs.file(it)
+    }
+    providers.environmentVariable("TIDE_NOISE_INTEROP_URL").orNull?.let {
+        environment("TIDE_NOISE_INTEROP_URL", it)
+        inputs.property("tideNoiseInteropUrl", it)
+    }
     providers.environmentVariable("TIDE_INTEROP_URL").orNull?.let {
         environment("TIDE_INTEROP_URL", it)
         inputs.property("tideJweInteropUrl", it)

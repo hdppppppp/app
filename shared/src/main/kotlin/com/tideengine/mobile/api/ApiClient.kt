@@ -158,12 +158,12 @@ class ApiClient(
                 }
                 ApiResponse(plain.status, readBounded(plain))
             } else {
-                encryption.prepare(config, method.value, url, requestToken, rawJsonBody).use { pending ->
-                    val outer = http.request("$origin/api/app/v1/transport") {
+                encryption.prepare(config, method.value, url, requestToken, rawJsonBody, origin).use { pending ->
+                    val outer = http.request(origin + pending.endpoint) {
                         this.method = HttpMethod.Post
-                        setBody(TextContent(pending.wire, ContentType.parse(ENCRYPTED_MEDIA_TYPE)))
+                        setBody(TextContent(pending.wire, ContentType.parse(pending.mediaType)))
                     }
-                    check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == ENCRYPTED_MEDIA_TYPE)
+                    check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == pending.mediaType)
                     val result = pending.open(readBounded(outer).toString(Charsets.UTF_8))
                     ApiResponse(HttpStatusCode.fromValue(result.status), Base64.getUrlDecoder().decode(result.body))
                 }
@@ -171,6 +171,7 @@ class ApiClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            encryption.invalidate()
             throw ApiException(
                 status = 0,
                 code = "NETWORK_ERROR",
