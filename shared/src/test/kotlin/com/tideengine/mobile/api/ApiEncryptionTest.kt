@@ -12,6 +12,11 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -23,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import org.junit.Assume.assumeNotNull
 
 class ApiEncryptionTest {
     private val json = Json
@@ -65,6 +71,26 @@ class ApiEncryptionTest {
         try {
             assertFailsWith<IllegalStateException> { ApiEncryption(http, required = true).config("https://example.invalid") }
             assertEquals("off", ApiEncryption(http, required = false).config("https://example.invalid").mode)
+        } finally { http.close() }
+    }
+
+    @Test
+    fun nodeJoseInteroperability() = runBlocking {
+        val origin = System.getenv("TIDE_INTEROP_URL")?.takeIf { it.isNotBlank() }
+        assumeNotNull(origin)
+        val http = HttpClient()
+        try {
+            val crypto = ApiEncryption(http, required = true)
+            crypto.prepare(crypto.config(origin!!), "POST", "/api/app/v1/auth/login", "synthetic-interop-token",
+                "{\"identifier\":\"synthetic-user\"}").use { pending ->
+                val outer = http.post("$origin/api/app/v1/transport") {
+                    setBody(TextContent(pending.wire, ContentType.parse("application/jose")))
+                }
+                assertEquals(200, outer.status.value)
+                val result = pending.open(outer.bodyAsText())
+                assertEquals(401, result.status)
+                assertEquals("{\"message\":\"跨语言互通完成\"}", Base64.getUrlDecoder().decode(result.body).toString(Charsets.UTF_8))
+            }
         } finally { http.close() }
     }
 }

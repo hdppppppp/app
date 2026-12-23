@@ -1,0 +1,8 @@
+{
+  "name": "tide-api-encryption-interop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jose": "6.1.3"
+  }
+}

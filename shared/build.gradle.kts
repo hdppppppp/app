@@ -58,3 +58,11 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.ktor.client.mock)
 }
+
+// 互通地址只属于本次 CI 回环服务，变化时必须重新执行测试，不能复用未联网的测试缓存。
+tasks.withType<Test>().configureEach {
+    providers.environmentVariable("TIDE_INTEROP_URL").orNull?.let {
+        environment("TIDE_INTEROP_URL", it)
+        inputs.property("tideJweInteropUrl", it)
+    }
+}

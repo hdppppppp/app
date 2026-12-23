@@ -1,7 +1,6 @@
 package com.tideengine.mobile.api
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
@@ -9,7 +8,7 @@ import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
-import io.ktor.client.statement.bodyAsText
+import io.ktor.utils.io.readAvailable
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -209,7 +208,7 @@ class ApiClient(
                 output.write(buffer, 0, count)
             }
             return output.toByteArray()
-        } finally { channel.cancel() }
+        } finally { channel.cancel(null) }
     }
 
     @PublishedApi

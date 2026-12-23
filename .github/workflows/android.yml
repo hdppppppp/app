@@ -103,8 +103,25 @@ jobs:
           # 固定密钥才能跨 runner 解密 configuration-cache
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      - name: Set up Node for JWE interoperability
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Build and lint debug APK
-        run: gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+        run: |
+          set -euo pipefail
+          npm ci --prefix tools/api-encryption-interop --ignore-scripts --no-audit --no-fund
+          readyFile="$RUNNER_TEMP/tide-interop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          node tools/api-encryption-interop/server.mjs "$readyFile" &
+          fixturePid=$!
+          trap 'kill "$fixturePid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 50); do
+            if [ -s "$readyFile" ]; then break; fi
+            sleep 0.1
+          done
+          export TIDE_INTEROP_URL="http://127.0.0.1:$(cat "$readyFile")"
+          gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
 
       - name: Upload Android lint reports
         if: always()
