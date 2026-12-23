@@ -18,8 +18,9 @@ import kotlin.test.assertTrue
 class NoiseEncryptionTest {
     @Test
     fun actualJniAndNodeInteroperateWithConcurrentRequestsAndLargePayload() = runBlocking {
-        val origin = System.getenv("TIDE_NOISE_INTEROP_URL")
-        assumeTrue(!origin.isNullOrBlank())
+        val configured = System.getenv("TIDE_NOISE_INTEROP_URL")
+        assumeTrue(!configured.isNullOrBlank())
+        val origin = checkNotNull(configured)
         HttpClient { followRedirects = false }.use { http ->
             val encryption = ApiEncryption(http, true)
             val config = encryption.config(origin)

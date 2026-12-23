@@ -11,7 +11,6 @@ plugins {
 android {
     namespace = "com.tideengine.mobile.shared"
     compileSdk = libs.versions.compileSdk.get().toInt()
-    sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("rust/artifacts/android/jniLibs"))
 
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")

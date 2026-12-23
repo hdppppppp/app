@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -69,7 +70,7 @@ internal class NoiseEncryption(private val http: HttpClient) {
             if (value == null || value.origin != origin || value.keyId != config.keyId || !value.usable()) {
                 value?.retire()
                 current = null
-                value = connect(origin, config)
+                value = withTimeout(10_000) { connect(origin, config) }
                 current = value
             }
             value.retain()
