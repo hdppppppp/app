@@ -10,6 +10,11 @@ const kid = await calculateJwkThumbprint(jwk);
 const seen = new Set();
 const server = createServer(async (request, response) => {
   try {
+    if (request.url === '/verified') {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ verified: seen.size }));
+      return;
+    }
     if (request.url === '/api/app/v1/transport/config') {
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({ version: 1, mode: 'required', key: { ...jwk, kid, alg: 'RSA-OAEP-256' } }));

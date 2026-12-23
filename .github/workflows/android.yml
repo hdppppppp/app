@@ -122,6 +122,7 @@ jobs:
           done
           export TIDE_INTEROP_URL="http://127.0.0.1:$(cat "$readyFile")"
           gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+          node --input-type=module -e 'const r = await fetch(process.env.TIDE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified !== 1) throw new Error("JWE interoperability was not executed"); console.log("JWE interoperability verified");'
 
       - name: Upload Android lint reports
         if: always()
