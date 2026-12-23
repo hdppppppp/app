@@ -20,48 +20,83 @@ pub struct CryptoError;
 pub type Result<T> = std::result::Result<T, CryptoError>;
 
 impl From<snow::Error> for CryptoError {
-    fn from(_: snow::Error) -> Self { Self }
+    fn from(_: snow::Error) -> Self {
+        Self
+    }
 }
 
 // 只保存进程所属的密码对象；业务鉴权、共享额度与请求原子消费仍在服务端 Valkey 中执行。
 // 不实现 Debug 或密钥导出，句柄释放和到期后必须销毁对象，禁止日志记录明文或密钥。
-enum State { Handshake(Box<HandshakeState>), Transport(Box<Transport>) }
-struct Entry { expires: Instant, state: State }
-struct Registry { next: u32, entries: HashMap<u32, Entry> }
+enum State {
+    Handshake(Box<HandshakeState>),
+    Transport(Box<Transport>),
+}
+struct Entry {
+    expires: Instant,
+    state: State,
+}
+struct Registry {
+    next: u32,
+    entries: HashMap<u32, Entry>,
+}
 static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
 
 fn registry() -> &'static Mutex<Registry> {
-    REGISTRY.get_or_init(|| Mutex::new(Registry { next: 1, entries: HashMap::new() }))
+    REGISTRY.get_or_init(|| {
+        Mutex::new(Registry {
+            next: 1,
+            entries: HashMap::new(),
+        })
+    })
 }
 
 fn insert(state: State) -> Result<u32> {
     let mut registry = registry().lock().map_err(|_| CryptoError)?;
-    registry.entries.retain(|_, entry| entry.expires > Instant::now());
-    if registry.entries.len() >= MAX_HANDLES { return Err(CryptoError); }
+    registry
+        .entries
+        .retain(|_, entry| entry.expires > Instant::now());
+    if registry.entries.len() >= MAX_HANDLES {
+        return Err(CryptoError);
+    }
     let id = registry.next;
     registry.next = id.checked_add(1).ok_or(CryptoError)?;
-    registry.entries.insert(id, Entry { expires: Instant::now() + TTL, state });
+    registry.entries.insert(
+        id,
+        Entry {
+            expires: Instant::now() + TTL,
+            state,
+        },
+    );
     Ok(id)
 }
 
 fn with_entry<T>(id: u32, f: impl FnOnce(&mut Entry) -> Result<T>) -> Result<T> {
     let mut registry = registry().lock().map_err(|_| CryptoError)?;
-    if registry.entries.get(&id).is_some_and(|entry| entry.expires <= Instant::now()) {
+    if registry
+        .entries
+        .get(&id)
+        .is_some_and(|entry| entry.expires <= Instant::now())
+    {
         registry.entries.remove(&id);
     }
     f(registry.entries.get_mut(&id).ok_or(CryptoError)?)
 }
 
 pub fn free(id: u32) {
-    if let Ok(mut registry) = registry().lock() { registry.entries.remove(&id); }
+    if let Ok(mut registry) = registry().lock() {
+        registry.entries.remove(&id);
+    }
 }
 
 pub fn public_key(private: &[u8]) -> Result<Vec<u8>> {
     // 公钥推导交给 Snow 的密码提供器，不在绑定层重复实现曲线运算。
-    if private.len() != 32 { return Err(CryptoError); }
+    if private.len() != 32 {
+        return Err(CryptoError);
+    }
     let resolver = snow::resolvers::DefaultResolver;
-    let mut dh = snow::resolvers::CryptoResolver::resolve_dh(&resolver, &snow::params::DHChoice::Curve25519)
-        .ok_or(CryptoError)?;
+    let mut dh =
+        snow::resolvers::CryptoResolver::resolve_dh(&resolver, &snow::params::DHChoice::Curve25519)
+            .ok_or(CryptoError)?;
     dh.set(private);
     Ok(dh.pubkey().to_vec())
 }
@@ -72,9 +107,13 @@ pub fn generate_private_key() -> Result<Vec<u8>> {
 }
 
 pub fn client_new(public: &[u8]) -> Result<u32> {
-    if public.len() != 32 { return Err(CryptoError); }
+    if public.len() != 32 {
+        return Err(CryptoError);
+    }
     let handshake = snow::Builder::new(SUITE.parse().map_err(|_| CryptoError)?)
-        .prologue(PROLOGUE)?.remote_public_key(public)?.build_initiator()?;
+        .prologue(PROLOGUE)?
+        .remote_public_key(public)?
+        .build_initiator()?;
     insert(State::Handshake(Box::new(handshake)))
 }
 
@@ -94,40 +133,70 @@ pub fn client_finish(id: u32, reply: &[u8]) -> Result<()> {
     // 失败后移除握手，调用者只能重新建立会话，不能继续使用部分完成的状态。
     let mut registry = registry().lock().map_err(|_| CryptoError)?;
     let entry = registry.entries.remove(&id).ok_or(CryptoError)?;
-    if entry.expires <= Instant::now() || reply.len() > 256 { return Err(CryptoError); }
-    let State::Handshake(mut handshake) = entry.state else { return Err(CryptoError); };
+    if entry.expires <= Instant::now() || reply.len() > 256 {
+        return Err(CryptoError);
+    }
+    let State::Handshake(mut handshake) = entry.state else {
+        return Err(CryptoError);
+    };
     let mut payload = [0u8; 256];
-    if handshake.read_message(reply, &mut payload)? != 0 || !handshake.is_handshake_finished() { return Err(CryptoError); }
-    registry.entries.insert(id, Entry { expires: entry.expires,
-        state: State::Transport(Box::new(Transport::new(handshake.into_stateless_transport_mode()?))) });
+    if handshake.read_message(reply, &mut payload)? != 0 || !handshake.is_handshake_finished() {
+        return Err(CryptoError);
+    }
+    registry.entries.insert(
+        id,
+        Entry {
+            expires: entry.expires,
+            state: State::Transport(Box::new(Transport::new(
+                handshake.into_stateless_transport_mode()?,
+            ))),
+        },
+    );
     Ok(())
 }
 
 pub fn server_accept(private: &[u8], hello: &[u8]) -> Result<(u32, Vec<u8>)> {
-    if private.len() != 32 || hello.len() > 256 { return Err(CryptoError); }
+    if private.len() != 32 || hello.len() > 256 {
+        return Err(CryptoError);
+    }
     let private = Zeroizing::new(private.to_vec());
     let mut handshake = snow::Builder::new(SUITE.parse().map_err(|_| CryptoError)?)
-        .prologue(PROLOGUE)?.local_private_key(&private)?.build_responder()?;
+        .prologue(PROLOGUE)?
+        .local_private_key(&private)?
+        .build_responder()?;
     let mut payload = [0u8; 256];
-    if handshake.read_message(hello, &mut payload)? != 0 { return Err(CryptoError); }
+    if handshake.read_message(hello, &mut payload)? != 0 {
+        return Err(CryptoError);
+    }
     let mut reply = vec![0u8; 256];
     let len = handshake.write_message(&[], &mut reply)?;
     reply.truncate(len);
-    if !handshake.is_handshake_finished() { return Err(CryptoError); }
-    let id = insert(State::Transport(Box::new(Transport::new(handshake.into_stateless_transport_mode()?))))?;
+    if !handshake.is_handshake_finished() {
+        return Err(CryptoError);
+    }
+    let id = insert(State::Transport(Box::new(Transport::new(
+        handshake.into_stateless_transport_mode()?,
+    ))))?;
     Ok((id, reply))
 }
 
 #[derive(Default)]
-struct Window { high: Option<u32>, bits: [u64; 16] }
+struct Window {
+    high: Option<u32>,
+    bits: [u64; 16],
+}
 
 impl Window {
     fn check(&self, seq: u32) -> Result<()> {
-        if seq >= MAX_SEQUENCE { return Err(CryptoError); }
+        if seq >= MAX_SEQUENCE {
+            return Err(CryptoError);
+        }
         if let Some(high) = self.high {
             if seq <= high {
                 let age = (high - seq) as usize;
-                if age >= WINDOW || self.bits[age / 64] & (1 << (age % 64)) != 0 { return Err(CryptoError); }
+                if age >= WINDOW || self.bits[age / 64] & (1 << (age % 64)) != 0 {
+                    return Err(CryptoError);
+                }
             }
         }
         Ok(())
@@ -150,16 +219,28 @@ impl Window {
                 }
                 self.high = Some(seq);
             }
-        } else { self.high = Some(seq); }
+        } else {
+            self.high = Some(seq);
+        }
         let age = (self.high.ok_or(CryptoError)? - seq) as usize;
         self.bits[age / 64] |= 1 << (age % 64);
         Ok(())
     }
 }
 
-struct Transport { state: StatelessTransportState, sent: Window, received: Window }
+struct Transport {
+    state: StatelessTransportState,
+    sent: Window,
+    received: Window,
+}
 impl Transport {
-    fn new(state: StatelessTransportState) -> Self { Self { state, sent: Window::default(), received: Window::default() } }
+    fn new(state: StatelessTransportState) -> Self {
+        Self {
+            state,
+            sent: Window::default(),
+            received: Window::default(),
+        }
+    }
 }
 
 fn header(seq: u32, index: u16, count: u16, total: usize) -> [u8; HEADER] {
@@ -174,9 +255,13 @@ fn header(seq: u32, index: u16, count: u16, total: usize) -> [u8; HEADER] {
 
 /** 分片只负责应用报文边界；每片均由 Snow 加密，并认证序号、位置、总片数和总长度。 */
 pub fn seal(id: u32, seq: u32, message: &[u8]) -> Result<Vec<u8>> {
-    if message.len() > MAX_MESSAGE { return Err(CryptoError); }
+    if message.len() > MAX_MESSAGE {
+        return Err(CryptoError);
+    }
     with_entry(id, |entry| {
-        let State::Transport(transport) = &mut entry.state else { return Err(CryptoError); };
+        let State::Transport(transport) = &mut entry.state else {
+            return Err(CryptoError);
+        };
         // 在调用密码库前烧掉发送编号；即使中途失败也不能复用同一方向的 nonce。
         transport.sent.mark(seq)?;
         let count = message.len().max(1).div_ceil(CHUNK) as u16;
@@ -187,7 +272,11 @@ pub fn seal(id: u32, seq: u32, message: &[u8]) -> Result<Vec<u8>> {
             let mut plain = Zeroizing::new(header(seq, index, count, message.len()).to_vec());
             plain.extend_from_slice(&message[start..end]);
             let mut encrypted = vec![0u8; plain.len() + 16];
-            let len = transport.state.write_message(u64::from(seq) * 1024 + u64::from(index), &plain, &mut encrypted)?;
+            let len = transport.state.write_message(
+                u64::from(seq) * 1024 + u64::from(index),
+                &plain,
+                &mut encrypted,
+            )?;
             packet.extend_from_slice(&(len as u16).to_be_bytes());
             packet.extend_from_slice(&encrypted[..len]);
         }
@@ -196,14 +285,21 @@ pub fn seal(id: u32, seq: u32, message: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub fn open(id: u32, seq: u32, packet: &[u8]) -> Result<Vec<u8>> {
-    if packet.len() < HEADER || packet.len() > MAX_MESSAGE + 32768 { return Err(CryptoError); }
+    if packet.len() < HEADER || packet.len() > MAX_MESSAGE + 32768 {
+        return Err(CryptoError);
+    }
     let count = u16::from_be_bytes([packet[10], packet[11]]);
     let total = u32::from_be_bytes(packet[12..16].try_into().map_err(|_| CryptoError)?) as usize;
-    if total > MAX_MESSAGE || count as usize != total.max(1).div_ceil(CHUNK) || packet[..HEADER] != header(seq, 0, count, total) {
+    if total > MAX_MESSAGE
+        || count as usize != total.max(1).div_ceil(CHUNK)
+        || packet[..HEADER] != header(seq, 0, count, total)
+    {
         return Err(CryptoError);
     }
     with_entry(id, |entry| {
-        let State::Transport(transport) = &mut entry.state else { return Err(CryptoError); };
+        let State::Transport(transport) = &mut entry.state else {
+            return Err(CryptoError);
+        };
         transport.received.check(seq)?;
         let mut result = Zeroizing::new(Vec::with_capacity(total));
         let mut offset = HEADER;
@@ -214,13 +310,23 @@ pub fn open(id: u32, seq: u32, packet: &[u8]) -> Result<Vec<u8>> {
             let encrypted = packet.get(offset..offset + len).ok_or(CryptoError)?;
             offset += len;
             let expected = CHUNK.min(total.saturating_sub(index as usize * CHUNK));
-            if len != HEADER + expected + 16 { return Err(CryptoError); }
+            if len != HEADER + expected + 16 {
+                return Err(CryptoError);
+            }
             let mut plain = Zeroizing::new(vec![0u8; len]);
-            let size = transport.state.read_message(u64::from(seq) * 1024 + u64::from(index), encrypted, &mut plain)?;
-            if size != HEADER + expected || plain[..HEADER] != header(seq, index, count, total) { return Err(CryptoError); }
+            let size = transport.state.read_message(
+                u64::from(seq) * 1024 + u64::from(index),
+                encrypted,
+                &mut plain,
+            )?;
+            if size != HEADER + expected || plain[..HEADER] != header(seq, index, count, total) {
+                return Err(CryptoError);
+            }
             result.extend_from_slice(&plain[HEADER..size]);
         }
-        if offset != packet.len() || result.len() != total { return Err(CryptoError); }
+        if offset != packet.len() || result.len() != total {
+            return Err(CryptoError);
+        }
         transport.received.mark(seq)?;
         Ok(std::mem::take(&mut *result))
     })
@@ -246,9 +352,13 @@ mod tests {
             let seq = (size % 900) as u32;
             let wire = seal(client, seq, &message).unwrap();
             assert_eq!(open(server, seq, &wire).unwrap(), message);
-            assert_eq!(open(client, seq, &seal(server, seq, b"reply").unwrap()).unwrap(), b"reply");
+            assert_eq!(
+                open(client, seq, &seal(server, seq, b"reply").unwrap()).unwrap(),
+                b"reply"
+            );
         }
-        free(client); free(server);
+        free(client);
+        free(server);
     }
 
     #[test]
@@ -259,7 +369,8 @@ mod tests {
         assert_eq!(open(server, 3, &wire).unwrap(), b"request");
         assert!(open(server, 3, &wire).is_err());
         assert!(seal(client, MAX_SEQUENCE, b"limit").is_err());
-        free(client); free(server);
+        free(client);
+        free(server);
         assert!(seal(client, 4, b"released").is_err());
     }
 
@@ -268,8 +379,9 @@ mod tests {
         let (client, server) = pair();
         let wire = seal(client, 0, &vec![9; CHUNK + 1]).unwrap();
         assert!(open(server, 1, &wire).is_err());
-        assert!(open(server, 0, &wire[..wire.len()-1]).is_err());
+        assert!(open(server, 0, &wire[..wire.len() - 1]).is_err());
         assert_eq!(open(server, 0, &wire).unwrap().len(), CHUNK + 1);
-        free(client); free(server);
+        free(client);
+        free(server);
     }
 }

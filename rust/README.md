@@ -8,7 +8,7 @@ Web 继续使用标准 JWE。业务 Controller、JWT、角色、CAP 与统一 Se
 - `android/`：JNI 绑定，固定类名 `com.tideengine.mobile.api.NoiseNative`。
 - `scripts/`：功能互通与交付检查，不包含生产密钥。
 
-固定 Rust 1.87.0；首次云端生成 Cargo.lock 后必须回写并审查，后续构建使用 `--locked`。
+固定 Rust 1.89.0；Cargo.lock 从云端生成后回写并审查，后续构建使用 `--locked`。
 源码和锁文件必须与预编译产物对应。自部署 Gitea CI 不安装 Rust、不执行 Cargo，也不在缺失产物时现场编译。
 Node 产物按 OS / 架构 / libc 分开，暂时交付 Linux x64 glibc 与 Windows x64。
 Android 交付 arm64-v8a、armeabi-v7a、x86_64，链接按 16 KiB 页面要求对齐。
