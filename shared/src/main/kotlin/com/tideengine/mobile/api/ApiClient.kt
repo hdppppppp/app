@@ -152,7 +152,8 @@ class ApiClient(
             if (config == null || config.mode == "off") {
                 val plain = http.request(origin + url) {
                     this.method = method
-                    requestToken?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
+                    // 头像是公开静态资源，不得因排除 JWE 而额外暴露登录令牌。
+                    if (config != null) requestToken?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
                     if (rawJsonBody != null) setBody(TextContent(rawJsonBody, ContentType.Application.Json))
                 }
                 ApiResponse(plain.status, readBounded(plain))
