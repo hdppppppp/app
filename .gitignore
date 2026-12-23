@@ -21,3 +21,10 @@ captures/
 # 系统
 .DS_Store
 Thumbs.db
+
+# CI 互通验证依赖
+node_modules/
+# 由独立 crypto 仓库的锁定产物生成，禁止维护第二份源码或提交二进制。
+shared/src/main/jniLibs/
+shared/src/main/assets/tide-crypto-licenses/
+shared/src/main/kotlin/com/tideengine/mobile/api/NoiseNative.kt

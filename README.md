@@ -83,6 +83,21 @@ Web 前端的 `/game/game.html`，多开管理器会加载该页面。
 旧共享或 Web 前缀会被拒绝。头像静态文件与 `/api/v1/app/discover` 保持原地址。
 App 登录令牌的 `aud` 为 `tide-app`，不能用于 Web API；旧版令牌需要重新登录。
 
+### 应用层加密
+
+新客户端首先读取同源 `/api/app/v1/transport/config`。服务端为 `optional` 或 `required` 时，
+业务统一以标准 JWE（RSA-OAEP-256 / A256GCM）发送到 App 独立的 `/api/app/v1/transport`。
+原方法、资源路径、查询、JWT 和 JSON 请求体进入密文；每次请求携带独立的随机响应密钥。
+响应通过认证解密并检查本次请求编号、App 标识后，才交给原 JSON/401 处理。
+握手或解密失败不会明文重试，不自动重发写操作；取消协程保持取消语义。
+切换服务地址后按捕获的地址重新协商，旧地址的迟到 401 不会清理新地址会话。
+
+服务端默认 `off` 以保留部署窗口；使用 `-PtideApiEncryptionRequired=true` 构建可拒绝 `off`。
+服务端缺少新配置端点时要求配套升级，不把 404 当作允许明文。
+公钥配置来自服务端连接：生产须配 HTTPS 才能认证该来源；局域网 HTTP 即便报文已加密，
+仍不能防止主动替换公钥。静态头像、局域网发现、游戏页面及独立热更新不在此业务 JWE 通道内。
+RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启动及服务端部署。
+
 ### 安全边界与公共网络模式
 
 `app == "tide-engine"` 只是协议约定，不是身份认证——不可信 Wi-Fi 下恶意设备
@@ -233,6 +248,13 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 手动检查提示「尚未配置更新服务」。
 
 ## 云端构建
+
+传输加密核心已独立到 [hdppppppp/crypto](https://github.com/hdppppppp/crypto)，Rust 源码、JNI / N-API 绑定与 Cargo / NDK 缓存构建由该仓库统一维护。
+本 App 的 `rust/` 只保存完整提交与 SHA-256 产物锁、下载工具；构建前运行 `node rust/sync.mjs`，不在 App 仓库编译或复制维护 Rust。
+GitHub CI 对产物按锁文件缓存，每次仍检查大小和摘要；生成的 JNI 库、Kotlin 声明与第三方许可不提交，许可随 APK 交付。
+App 可使用服务端明确配置的 Noise 会话协议，默认 JWE 兼容；失败不会切换协议或明文重试。
+Noise 会话提前更新，进程密码对象有到期和释放；业务 JWT、CAP 与权限继续由原 API 校验。
+新增协议的云端互通验证不代表完成真机业务验收，生产启用仍须可信 HTTPS。
 
 远程仓库：<https://github.com/hdppppppp/app>
 

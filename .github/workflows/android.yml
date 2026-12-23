@@ -103,8 +103,51 @@ jobs:
           # 固定密钥才能跨 runner 解密 configuration-cache
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      - name: Set up Node for JWE interoperability
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore pinned crypto assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            rust/artifacts
+            shared/src/main/jniLibs
+            shared/src/main/assets/tide-crypto-licenses
+            shared/src/main/kotlin/com/tideengine/mobile/api/NoiseNative.kt
+          key: crypto-linux-${{ hashFiles('rust/transport.lock.json') }}
+
+      - name: Verify and prepare independent crypto bindings
+        run: node rust/sync.mjs
+
       - name: Build and lint debug APK
-        run: gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+        run: |
+          set -euo pipefail
+          npm ci --prefix tools/api-encryption-interop --ignore-scripts --no-audit --no-fund
+          readyFile="$RUNNER_TEMP/tide-interop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          node tools/api-encryption-interop/server.mjs "$readyFile" &
+          fixturePid=$!
+          trap 'kill "$fixturePid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 50); do
+            if [ -s "$readyFile" ]; then break; fi
+            sleep 0.1
+          done
+          export TIDE_INTEROP_URL="http://127.0.0.1:$(cat "$readyFile")"
+          export TIDE_NOISE_JNI="$PWD/rust/artifacts/host/libtide_transport.so"
+          export TIDE_NOISE_NODE="$PWD/rust/artifacts/host/tide-transport-linux-x64-gnu.node"
+          noiseReady="$RUNNER_TEMP/tide-noise-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          node tools/noise-interop-server.mjs "$noiseReady" &
+          noisePid=$!
+          trap 'kill "$fixturePid" "$noisePid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 50); do
+            if [ -s "$noiseReady" ]; then break; fi
+            sleep 0.1
+          done
+          export TIDE_NOISE_INTEROP_URL="http://127.0.0.1:$(cat "$noiseReady")"
+          gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+          node --input-type=module -e 'const r = await fetch(process.env.TIDE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified !== 1) throw new Error("JWE interoperability was not executed"); console.log("JWE interoperability verified");'
+          node --input-type=module -e 'const r = await fetch(process.env.TIDE_NOISE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified < 3) throw new Error("Noise interoperability was not executed"); console.log("Noise JNI and Node interoperability verified");'
 
       - name: Upload Android lint reports
         if: always()
@@ -176,6 +219,7 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Restore signing keystore
+        # 原生产物来自独立 crypto 仓库，debug/release 共用锁定版本。
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -185,6 +229,24 @@ jobs:
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           chmod 600 "$RUNNER_TEMP/release.jks"
+
+      - name: Set up Node for independent crypto assets
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore pinned crypto assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            rust/artifacts
+            shared/src/main/jniLibs
+            shared/src/main/assets/tide-crypto-licenses
+            shared/src/main/kotlin/com/tideengine/mobile/api/NoiseNative.kt
+          key: crypto-linux-${{ hashFiles('rust/transport.lock.json') }}
+
+      - name: Verify and prepare independent crypto bindings
+        run: node rust/sync.mjs
 
       - name: Build signed release APK
         env:
