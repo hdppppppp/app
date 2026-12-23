@@ -41,5 +41,6 @@ class NoiseEncryptionTest {
                 }
             }.awaitAll()
         }
+        Unit
     }
 }

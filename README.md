@@ -249,6 +249,13 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 
 ## 云端构建
 
+传输加密核心已独立到 [hdppppppp/crypto](https://github.com/hdppppppp/crypto)，Rust 源码、JNI / N-API 绑定与 Cargo / NDK 缓存构建由该仓库统一维护。
+本 App 的 `rust/` 只保存完整提交与 SHA-256 产物锁、下载工具；构建前运行 `node rust/sync.mjs`，不在 App 仓库编译或复制维护 Rust。
+GitHub CI 对产物按锁文件缓存，每次仍检查大小和摘要；生成的 JNI 库、Kotlin 声明与第三方许可不提交，许可随 APK 交付。
+App 可使用服务端明确配置的 Noise 会话协议，默认 JWE 兼容；失败不会切换协议或明文重试。
+Noise 会话提前更新，进程密码对象有到期和释放；业务 JWT、CAP 与权限继续由原 API 校验。
+新增协议的云端互通验证不代表完成真机业务验收，生产启用仍须可信 HTTPS。
+
 远程仓库：<https://github.com/hdppppppp/app>
 
 `.github/workflows/android.yml` 在 push / PR / `protect=none` 的手动触发时构建
