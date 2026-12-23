@@ -48,3 +48,9 @@
 - bhook / bytehook：`native/src/main/cpp/external/bhook/LICENSE`
 - Linux Syscall Support (LSS)：`native/src/main/cpp/external/bhook/bytehook/src/main/cpp/third_party/lss/LICENSE`
 - nlohmann/json 及其他 vendored headers：见对应源文件头部
+# 独立 Rust 传输核心
+
+源码：[hdppppppp/crypto](https://github.com/hdppppppp/crypto)，固定版本见 `rust/transport.lock.json`。
+Snow 使用 Apache-2.0 OR MIT，JNI / napi-rs 等依赖的版本、来源和许可原文随构建产物 `THIRD_PARTY_NOTICES.txt` 交付，
+由准备脚本放入 APK assets/tide-crypto-licenses。Rust 核心与跨端绑定只在独立仓库维护。
+
