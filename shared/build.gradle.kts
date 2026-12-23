@@ -14,10 +14,13 @@ android {
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
+        buildConfigField("boolean", "API_ENCRYPTION_REQUIRED", providers.gradleProperty("tideApiEncryptionRequired")
+            .map { it.toBooleanStrict() }.getOrElse(false).toString())
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -33,6 +36,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.nimbus.jose)
     api(compose.runtime)
     api(compose.foundation)
     api(compose.ui)
@@ -52,4 +56,5 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(kotlin("test-junit"))
+    testImplementation(libs.ktor.client.mock)
 }

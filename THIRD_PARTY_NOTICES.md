@@ -1,5 +1,12 @@
 # 第三方组件与许可证
 
+## Nimbus JOSE+JWT
+
+- 用途：App API 的标准 JWE 请求加密与响应认证解密，使用 RSA-OAEP-256 / A256GCM；不自行实现密码算法。
+- 版本：`10.11.1`（Maven Central `com.nimbusds:nimbus-jose-jwt`）。
+- 许可证：Apache License 2.0，随依赖保留许可证信息。
+- 上游：<https://bitbucket.org/connect2id/nimbus-jose-jwt>。
+
 ## hot-update（热更新模块与插桩插件）
 
 - 用途：Android 方法级热修复 + 整包更新 / 远程配置。`hotupdate/` 为客户端运行时，

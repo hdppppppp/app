@@ -8,6 +8,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
@@ -21,6 +22,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
+import com.tideengine.mobile.shared.BuildConfig
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+
+@PublishedApi
+internal data class ApiResponse(val status: HttpStatusCode, val bytes: ByteArray)
 
 /**
  * baseUrl 指向服务端根地址，业务资源路径统一拼接为 /api/app/v1 下的独立端点。
@@ -61,6 +70,7 @@ class ApiClient(
     @PublishedApi
     internal val http = HttpClient {
         expectSuccess = false
+        followRedirects = false
         install(ContentNegotiation) {
             json(json)
         }
@@ -68,6 +78,8 @@ class ApiClient(
             agent = userAgent
         }
     }
+
+    private val encryption = ApiEncryption(http, BuildConfig.API_ENCRYPTION_REQUIRED)
 
     suspend inline fun <reified T> get(
         path: String,
@@ -93,7 +105,7 @@ class ApiClient(
     suspend fun fetchBytes(path: String): ByteArray? {
         val response = execute(HttpMethod.Get, path, emptyMap(), null)
         if (response.status.value !in 200..299) return null
-        return runCatching { response.body<ByteArray>() }.getOrNull()
+        return response.bytes
     }
 
     @PublishedApi
@@ -109,7 +121,7 @@ class ApiClient(
                 @Suppress("UNCHECKED_CAST")
                 return Unit as T
             }
-            return response.body()
+            return json.decodeFromString(response.bytes.toString(Charsets.UTF_8))
         }
         throw errorFrom(response)
     }
@@ -120,9 +132,10 @@ class ApiClient(
         path: String,
         query: Map<String, String?>,
         rawJsonBody: String?,
-    ): HttpResponse {
+    ): ApiResponse {
+        val origin = root
+        val requestToken = tokenProvider()
         val url = buildString {
-            append(root)
             append(appApiPath(path))
             val pairs = query.filterValues { it != null }
             if (pairs.isNotEmpty()) {
@@ -135,40 +148,68 @@ class ApiClient(
             }
         }
 
-        val response = try {
-            http.request(url) {
-                this.method = method
-                tokenProvider()?.takeIf { it.isNotBlank() }?.let {
-                    header("Authorization", "Bearer $it")
+        val response: ApiResponse = try {
+            val config = if (url.startsWith("/api/app/v1/")) withTimeout(10_000) { encryption.config(origin) } else null
+            if (config == null || config.mode == "off") {
+                val plain = http.request(origin + url) {
+                    this.method = method
+                    requestToken?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
+                    if (rawJsonBody != null) setBody(TextContent(rawJsonBody, ContentType.Application.Json))
                 }
-                if (rawJsonBody != null) {
-                    setBody(TextContent(rawJsonBody, ContentType.Application.Json))
+                ApiResponse(plain.status, readBounded(plain))
+            } else {
+                encryption.prepare(config, method.value, url, requestToken, rawJsonBody).use { pending ->
+                    val outer = http.request("$origin/api/app/v1/transport") {
+                        this.method = HttpMethod.Post
+                        setBody(TextContent(pending.wire, ContentType.parse(ENCRYPTED_MEDIA_TYPE)))
+                    }
+                    check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == ENCRYPTED_MEDIA_TYPE)
+                    val result = pending.open(readBounded(outer).toString(Charsets.UTF_8))
+                    ApiResponse(HttpStatusCode.fromValue(result.status), Base64.getUrlDecoder().decode(result.body))
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Throwable) {
             throw ApiException(
                 status = 0,
                 code = "NETWORK_ERROR",
-                message = "网络连接失败，请检查网络或服务地址",
-                payload = error.message,
+                message = "无法完成安全通信，请检查网络、设备时间和服务地址后重试",
+                payload = null,
             )
         }
 
-        if (response.status == HttpStatusCode.Unauthorized) {
+        if (response.status == HttpStatusCode.Unauthorized && root == origin && tokenProvider() == requestToken) {
             onUnauthorized()
         }
         return response
     }
 
     @PublishedApi
-    internal suspend fun errorFrom(response: HttpResponse): ApiException {
-        val text = runCatching { response.bodyAsText() }.getOrDefault("")
+    internal suspend fun errorFrom(response: ApiResponse): ApiException {
+        val text = response.bytes.toString(Charsets.UTF_8)
         return ApiException(
             status = response.status.value,
             code = errorCode(response.status),
             message = errorMessage(text),
             payload = text,
         )
+    }
+
+    /** 按实际接收字节限额，不能只相信 Content-Length。 */
+    private suspend fun readBounded(response: HttpResponse): ByteArray {
+        val channel = response.bodyAsChannel()
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        try {
+            while (!channel.isClosedForRead) {
+                val count = channel.readAvailable(buffer, 0, buffer.size)
+                if (count < 0) break
+                check(output.size() + count <= ENCRYPTED_MAX_BYTES)
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
+        } finally { channel.cancel() }
     }
 
     @PublishedApi
