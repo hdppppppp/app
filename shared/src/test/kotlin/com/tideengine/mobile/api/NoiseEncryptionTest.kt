@@ -13,9 +13,17 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.Base64
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NoiseEncryptionTest {
+    @Test
+    fun nativeDebuggerProbeDoesNotThrowInsideUntracedCiProcess() {
+        val nativeLibrary = System.getenv("TIDE_NOISE_JNI")
+        assumeTrue(!nativeLibrary.isNullOrBlank())
+        assertFalse(NoiseNative.isDebuggerAttached())
+    }
+
     @Test
     fun actualJniAndNodeInteroperateWithConcurrentRequestsAndLargePayload() = runBlocking {
         val configured = System.getenv("TIDE_NOISE_INTEROP_URL")

@@ -148,6 +148,10 @@ class ApiClient(
         }
 
         val response: ApiResponse = try {
+            // 调试器与 ptrace 检查由同仓 JNI 实现提供，只在正式构建执行，开发构建和测试不受阻。
+            if (!BuildConfig.DEBUG && BuildConfig.API_ANTI_DEBUG_ENABLED && NoiseNative.isDebuggerAttached()) {
+                throw SecurityException("发布版检测到调试器")
+            }
             val config = if (url.startsWith("/api/app/v1/")) withTimeout(10_000) { encryption.config(origin) } else null
             if (config == null || config.mode == "off") {
                 val plain = http.request(origin + url) {
@@ -172,6 +176,14 @@ class ApiClient(
             throw cancelled
         } catch (error: Throwable) {
             encryption.invalidate()
+            if (error is SecurityException) {
+                throw ApiException(
+                    status = 0,
+                    code = "SECURITY_CHECK_FAILED",
+                    message = "当前运行环境无法通过安全检查",
+                    payload = null,
+                )
+            }
             throw ApiException(
                 status = 0,
                 code = "NETWORK_ERROR",

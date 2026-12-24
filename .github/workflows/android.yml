@@ -145,7 +145,7 @@ jobs:
             sleep 0.1
           done
           export TIDE_NOISE_INTEROP_URL="http://127.0.0.1:$(cat "$noiseReady")"
-          gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+          gradle :androidApp:assembleDebug :androidApp:assembleRelease :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
           node --input-type=module -e 'const r = await fetch(process.env.TIDE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified !== 1) throw new Error("JWE interoperability was not executed"); console.log("JWE interoperability verified");'
           node --input-type=module -e 'const r = await fetch(process.env.TIDE_NOISE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified < 3) throw new Error("Noise interoperability was not executed"); console.log("Noise JNI and Node interoperability verified");'
 

@@ -15,6 +15,8 @@ android {
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
         minSdk = libs.versions.minSdk.get().toInt()
+        buildConfigField("boolean", "API_ANTI_DEBUG_ENABLED", providers.gradleProperty("tideAntiDebugEnabled")
+            .map { it.toBooleanStrict() }.getOrElse(true).toString())
         buildConfigField("boolean", "API_ENCRYPTION_REQUIRED", providers.gradleProperty("tideApiEncryptionRequired")
             .map { it.toBooleanStrict() }.getOrElse(false).toString())
     }

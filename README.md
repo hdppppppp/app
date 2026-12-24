@@ -172,7 +172,10 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 - Gitea 登录、任务创建/编辑、登录会话管理未做界面。
 - 响应式布局已支持手机浮动导航和宽屏侧栏；大字体、分屏和无障碍读屏仍需真机验收。
 - `shared` 已有 CAP 来源、静态资源映射与容量边界单元测试；其他业务纯函数后续补 Kotlin 测试。
-- `androidApp` release 暂时关闭 R8，确认 COUI / Compose 资源不被裁剪后再开启。
+- `androidApp` release 已启用 R8 优化；热修复目标、WebView 桥接和 Noise JNI ABI 由 keep 规则保留。
+  发布版 API 请求在调用前检查 Java 调试器与 `/proc/self/status` 的 `TracerPid`，检测到附加调试器时拒绝请求。
+  该检查只增加动态分析成本，不能替代服务端鉴权，也不保护被控制进程中的业务明文；验收构建可用
+  `-PtideAntiDebugEnabled=false` 显式关闭，debug 构建始终不执行。
 - Manifest 开启 `usesCleartextTraffic` 以兼容可能的内网 http 服务；生产应改为
   `network_security_config` 白名单。
 - PVM2 加固已接入手动 workflow，canary / business 已在 CI 跑通；尚未真机验证；
