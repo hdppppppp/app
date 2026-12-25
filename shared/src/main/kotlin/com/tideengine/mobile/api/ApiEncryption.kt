@@ -58,7 +58,7 @@ internal data class EncryptedResponse(
 )
 
 /** 使用标准 JWE 库；回包密钥只属于当前请求，禁止日志、持久化和失败后明文重发。 */
-internal class ApiEncryption(private val http: HttpClient, private val required: Boolean) {
+internal class ApiEncryption(private val http: HttpClient) {
     private val mutex = Mutex()
     private var cached: Pair<String, EncryptionConfig>? = null
     private val noise = NoiseEncryption(http)
@@ -72,10 +72,9 @@ internal class ApiEncryption(private val http: HttpClient, private val required:
             val text = response.bodyAsText()
             check(text.length < 4096)
             val config = protocolJson.decodeFromString<EncryptionConfig>(text)
-            check(config.version == 1 && config.mode in setOf("off", "optional", "required"))
-            check(!required || config.mode != "off")
-            if (config.mode != "off" && config.noise == null) publicKey(config)
-            check(config.key == null || config.noise == null)
+            check(config.version == 1 && config.mode == "required")
+            check((config.key != null) xor (config.noise != null))
+            if (config.key != null) publicKey(config)
             cached = origin to config
             config
         }
