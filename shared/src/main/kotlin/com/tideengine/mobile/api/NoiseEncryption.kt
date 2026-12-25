@@ -1,9 +1,8 @@
 package com.tideengine.mobile.api
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.Dispatchers
@@ -15,16 +14,23 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.UUID
 
 internal const val NOISE_MEDIA_TYPE = "application/vnd.tide.noise+json"
 private val noiseJson = Json { encodeDefaults = true; explicitNulls = false }
-private fun ByteArray.encoded(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(this)
-private fun String.decoded(): ByteArray = Base64.getUrlDecoder().decode(this)
 
 @Serializable
-internal data class NoiseConfig(val version: Int, val suite: String, val publicKey: String, val keyId: String, val sessionTtlMs: Long)
+internal data class NoiseConfig(val version: Int, val suite: String, val publicKey: String, val keyId: String, val sessionTtlMs: Long) {
+    fun validate(pinnedKeyId: String) {
+        check(version == 1 && suite == "Noise_NK_25519_ChaChaPoly_SHA256" && sessionTtlMs == 1_800_000L)
+        check(publicKey.length == 43 && keyId.length == 43)
+        val key = publicKey.decodeTransportBytes()
+        check(key.size == 32 && key.any { it != key[0] })
+        check(MessageDigest.getInstance("SHA-256").digest(key).encoded() == keyId)
+        check(pinnedKeyId.isEmpty() || keyId == pinnedKeyId)
+    }
+}
+
 @Serializable
 private data class NoiseHello(val keyId: String, val hello: String)
 @Serializable
@@ -49,6 +55,11 @@ internal class NoiseEncryption(private val http: HttpClient) {
     private val mutex = Mutex()
     private var current: Session? = null
 
+    suspend fun invalidate() = mutex.withLock {
+        current?.retire()
+        current = null
+    }
+
     private class Session(val origin: String, val keyId: String, val id: String, val handle: Int, val expires: Long) {
         var next = 0
         private var references = 0
@@ -70,7 +81,7 @@ internal class NoiseEncryption(private val http: HttpClient) {
             if (value == null || value.origin != origin || value.keyId != config.keyId || !value.usable()) {
                 value?.retire()
                 current = null
-                value = withTimeout(10_000) { connect(origin, config) }
+                value = connect(origin, config)
                 current = value
             }
             value.retain()
@@ -81,7 +92,7 @@ internal class NoiseEncryption(private val http: HttpClient) {
                 val id = UUID.randomUUID().toString()
                 val request = NoiseRequest(id = id, time = System.currentTimeMillis(), method = method, url = url,
                     authorization = token?.let { "Bearer $it" }, contentType = body?.let { "application/json" },
-                    body = body?.toByteArray(Charsets.UTF_8)?.encoded())
+                    body = body?.encodeTransportBody())
                 val plaintext = noiseJson.encodeToString(request).toByteArray(Charsets.UTF_8)
                 val packet = try { NoiseNative.seal(session.handle, seq, plaintext) } finally { plaintext.fill(0) }
                 val wire = noiseJson.encodeToString(NoiseWire(session.id, seq, packet.encoded()))
@@ -94,11 +105,11 @@ internal class NoiseEncryption(private val http: HttpClient) {
                     private var closed = false
 
                     override suspend fun open(text: String): EncryptedResponse = withContext(Dispatchers.Default) {
-                        check(text.length <= ENCRYPTED_MAX_BYTES)
+                        check(!closed && !complete && text.length <= ENCRYPTED_MAX_BYTES)
                         val response = noiseJson.decodeFromString<NoiseWire>(text)
-                        check(response.session == session.id && response.seq == seq)
-                        val bytes = NoiseNative.open(session.handle, seq, response.packet.decoded())
-                        val result = try { noiseJson.decodeFromString<EncryptedResponse>(bytes.toString(Charsets.UTF_8)) }
+                        check(response.session == session.id && response.seq == seq && response.packet.length >= 67)
+                        val bytes = NoiseNative.open(session.handle, seq, response.packet.decodeTransportBytes())
+                        val result = try { noiseJson.decodeFromString<EncryptedResponse>(bytes.decodeToString(throwOnInvalidSequence = true)) }
                             finally { bytes.fill(0) }
                         check(result.v == 1 && result.client == "app" && result.id == id && result.status in 200..599)
                         complete = true
@@ -117,25 +128,37 @@ internal class NoiseEncryption(private val http: HttpClient) {
     }
 
     private suspend fun connect(origin: String, config: NoiseConfig): Session {
-        check(config.version == 1 && config.suite == "Noise_NK_25519_ChaChaPoly_SHA256" && config.sessionTtlMs == 1_800_000L)
-        val publicKey = config.publicKey.decoded()
-        check(publicKey.size == 32 && publicKey.encoded() == config.publicKey)
-        check(MessageDigest.getInstance("SHA-256").digest(publicKey).encoded() == config.keyId)
-        val handle = withContext(Dispatchers.Default) { NoiseNative.clientNew(publicKey) }
-        try {
-            val hello = withContext(Dispatchers.Default) { NoiseNative.clientHello(handle).encoded() }
-            val response = http.post("$origin/api/app/v1/transport/noise/handshake") {
-                setBody(TextContent(noiseJson.encodeToString(NoiseHello(config.keyId, hello)), ContentType.parse(NOISE_MEDIA_TYPE)))
+        // 超时和线程切换均可能在返回结果时取消协程。外层必须始终掌握新句柄的释放权。
+        var allocated: Int? = null
+        return try {
+            withTimeout(10_000) {
+                val (handle, hello) = withContext(Dispatchers.Default) {
+                    val handle = NoiseNative.clientNew(config.publicKey.decodeTransportBytes())
+                    allocated = handle
+                    val bytes = NoiseNative.clientHello(handle)
+                    check(bytes.size == 48)
+                    handle to bytes.encoded()
+                }
+                val accepted = http.preparePost("$origin/api/app/v1/transport/noise/handshake") {
+                    setBody(TextContent(noiseJson.encodeToString(NoiseHello(config.keyId, hello)), ContentType.parse(NOISE_MEDIA_TYPE)))
+                }.execute { response ->
+                    check(response.status.value == 200)
+                    val text = readBounded(response, 2048).decodeToString(throwOnInvalidSequence = true)
+                    noiseJson.decodeFromString<NoiseAccepted>(text)
+                }
+                val session = UUID.fromString(accepted.session)
+                check(session.toString() == accepted.session && session.version() == 4 && session.variant() == 2)
+                val now = System.currentTimeMillis()
+                check(accepted.expires in (now + 60_000)..(now + config.sessionTtlMs + 60_000))
+                check(accepted.reply.length == 64)
+                val reply = accepted.reply.decodeTransportBytes()
+                check(reply.size == 48)
+                withContext(Dispatchers.Default) { NoiseNative.clientFinish(handle, reply) }
+                Session(origin, config.keyId, accepted.session, handle, minOf(accepted.expires, now + config.sessionTtlMs))
             }
-            check(response.status.value == 200)
-            val text = response.bodyAsText()
-            check(text.length <= 2048)
-            val accepted = noiseJson.decodeFromString<NoiseAccepted>(text)
-            check(UUID.fromString(accepted.session).toString() == accepted.session)
-            val now = System.currentTimeMillis()
-            check(accepted.expires in (now + 60_000)..(now + config.sessionTtlMs + 60_000))
-            withContext(Dispatchers.Default) { NoiseNative.clientFinish(handle, accepted.reply.decoded()) }
-            return Session(origin, config.keyId, accepted.session, handle, minOf(accepted.expires, now + config.sessionTtlMs))
-        } catch (error: Throwable) { NoiseNative.free(handle); throw error }
+        } catch (error: Throwable) {
+            allocated?.let { NoiseNative.free(it) }
+            throw error
+        }
     }
 }

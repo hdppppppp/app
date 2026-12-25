@@ -87,16 +87,27 @@ App 登录令牌的 `aud` 为 `tide-app`，不能用于 Web API；旧版令牌�
 
 App 业务接口强制加密。客户端只接受 `required` 和唯一的协议配置，拒绝 `off`、`optional`、普通业务响应和未认证的外层错误。
 JWE 使用 `/api/app/v1/transport`（RSA-OAEP-256 / A256GCM），Noise 使用 `/api/app/v1/transport/noise`。
-原方法、资源路径、查询、JWT 和 JSON 请求体进入密文；每次请求携带独立的随机响应密钥。
+原方法、资源路径、查询、JWT 和 JSON 请求体进入密文。JWE 为每次请求生成独立响应密钥，Noise 使用会话内独立的收发方向密钥。
 响应通过认证解密并检查本次请求编号、App 标识后，才交给原 JSON/401 处理。
 握手或解密失败不会明文重试，不自动重发写操作；取消协程保持取消语义。
 切换服务地址后按捕获的地址重新协商，旧地址的迟到 401 不会清理新地址会话。
 
-服务端缺少独立加密密钥时拒绝启动，不提供明文兼容开关；旧版 App 在服务端强制加密后
-不能继续调用业务 API。服务端缺少新配置端点时要求配套升级，不把 404 当作允许明文。
-公钥配置来自服务端连接：生产须配 HTTPS 才能认证该来源；局域网 HTTP 即便报文已加密，
-仍不能防止主动替换公钥。公开头像仅允许无令牌、无查询参数的同源 GET。局域网发现、游戏页面及独立热更新使用各自的协议。
+升级这版 App 前，服务端必须配置独立密钥并启用 `API_APP_ENCRYPTION_MODE=required`。
+服务端仍可为旧客户端保留迁移窗口，这版 App 在 `off`、`optional` 或配置端点缺失时会停止请求。
+生产使用可信 HTTPS 获取配置。局域网 HTTP 仅核对下载的公钥与其摘要时，无法防止两者同时被替换。
+公开头像仅允许无令牌、无查询参数的同源 GET。局域网发现、游戏页面及独立热更新使用各自的协议。
 RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启动及服务端部署。
+
+### 独立部署固定 Noise 公钥
+
+服务端选择 `API_APP_ENCRYPTION_PROTOCOL=noise` 后，可从受信任的部署管理员取得原始 X25519 公钥的 SHA-256 指纹。服务端密钥生成工具会显示相应的 Gradle 参数。指纹采用 43 位无填充 base64url 编码，不能传入私钥或私钥路径。
+
+```sh
+node rust/sync.mjs
+gradle :androidApp:assembleRelease "-PtideNoiseKeyId=${TIDE_NOISE_KEY_ID:?请先设置已核对的公开指纹}"
+```
+
+仅 release 构建使用该参数。设置后只能连接使用这个公钥的 Noise 服务，切换地址也会执行相同校验。无法匹配、切换到 JWE、错误套件或异常会话期限都会停止请求。轮换前须协调更新 App 和服务端。未指定时仍支持多个部署及 JWE，首次配置的可信来源由 HTTPS 保证。
 
 ### 安全边界与公共网络模式
 
@@ -256,7 +267,9 @@ GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 sh
 本 App 的 `rust/` 只保存完整提交与 SHA-256 产物锁、下载工具；构建前运行 `node rust/sync.mjs`，不在 App 仓库编译或复制维护 Rust。
 GitHub CI 对产物按锁文件缓存，每次仍检查大小和摘要；生成的 JNI 库、Kotlin 声明与第三方许可不提交，许可随 APK 交付。
 App 可使用服务端明确配置的 Noise 会话协议，默认 JWE 兼容；失败不会切换协议或明文重试。
-Noise 会话提前更新，进程密码对象有到期和释放；业务 JWT、CAP 与权限继续由原 API 校验。
+Noise v1 两个握手报文分别为 48 字节，握手请求限时 10 秒。会话最长 30 分钟，提前 5 分钟更新，失效后等待在途请求释放句柄。业务 JWT、CAP 与权限继续由原 API 校验。配置响应限 4 KiB，握手响应限 2 KiB，加密报文限 32 MiB。临时明文和响应密钥字节数组在用后清理，字符串和库内副本无法保证立即擦除。
+
+本次锁定 [crypto 构建 51860327379](https://github.com/hdppppppp/crypto/actions/runs/51860327379)。三种 Android ABI、Kotlin 声明、互通库和许可文件均按锁文件校验。
 新增协议的云端互通验证不代表完成真机业务验收，生产启用仍须可信 HTTPS。
 
 远程仓库：<https://github.com/hdppppppp/app>

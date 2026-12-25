@@ -67,6 +67,8 @@ class ApiEncryptionTest {
             .algorithm(JWEAlgorithm.RSA_OAEP_256).keyID(rsa.computeThumbprint().toString()).build()
         val key = json.parseToJsonElement(public.toJSONString()).jsonObject
         val configs = listOf(EncryptionConfig(1, "off", key), EncryptionConfig(1, "optional", key),
+            EncryptionConfig(1, "required", buildJsonObject { key.forEach { (k, v) -> put(k, v) }; put("kid", "A".repeat(43)) }),
+            EncryptionConfig(1, "required", buildJsonObject { key.forEach { (k, v) -> put(k, v) }; put("use", "sig") }),
             EncryptionConfig(1, "required"), EncryptionConfig(1, "required", key,
                 NoiseConfig(1, "Noise_NK_25519_ChaChaPoly_SHA256", "A".repeat(43), "B".repeat(43), 1_800_000)))
         for (config in configs) {
@@ -75,6 +77,14 @@ class ApiEncryptionTest {
                 assertFailsWith<IllegalStateException> { ApiEncryption(http).config("https://example.invalid") }
             } finally { http.close() }
         }
+        val valid = EncryptionConfig(1, "required", key)
+        HttpClient(MockEngine { respond(json.encodeToString(EncryptionConfig.serializer(), valid)) }).use { http ->
+            // 即使 JWE 公钥本身有效，固定 Noise 指纹的发布构建也必须拒绝协议切换。
+            val pinned = ApiEncryption(http, "A".repeat(43))
+            assertFailsWith<IllegalStateException> { pinned.config("https://example.invalid") }
+            assertFailsWith<IllegalStateException> { pinned.prepare(valid, "GET", "/api/app/v1/auth/me", null, null) }
+        }
+        Unit
     }
 
     @Test

@@ -20,3 +20,7 @@
 }
 
 -dontwarn com.tencent.kuikly.**
+
+# Nimbus 10.11.1 的可选 XC20P 分支引用 Tink。请求只生成 A256GCM，响应在解密前也限定
+# A256GCM。若以后允许 XC20P，须先引入对应实现并移除此条，不能放宽到整个密码包。
+-dontwarn com.google.crypto.tink.subtle.XChaCha20Poly1305
