@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lock = JSON.parse(await readFile(resolve(root, 'rust/transport.lock.json'), 'utf8'));
-if (lock.version !== 1 || !/^[a-f0-9]{40}$/.test(lock.source)) throw new Error('加密产物锁无效');
+if (lock.version !== 1 || lock.repository !== 'hdppppppp/crypto' || typeof lock.source !== 'string' ||
+    !/^[a-f0-9]{40}$/.test(lock.source) || !Number.isSafeInteger(lock.run) || lock.run < 1 || !lock.files) {
+  throw new Error('加密产物锁无效');
+}
 const app = true;
 const host = process.platform === 'win32' && process.arch === 'x64' ? 'win32-x64-msvc'
   : process.platform === 'linux' && process.arch === 'x64' ? 'linux-x64-gnu' : undefined;
