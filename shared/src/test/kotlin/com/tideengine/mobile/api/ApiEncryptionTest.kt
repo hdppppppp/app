@@ -11,16 +11,14 @@ import com.nimbusds.jose.crypto.RSADecrypter
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
-import com.sun.net.httpserver.HttpServer
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.net.InetSocketAddress
 import java.util.Base64
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -63,7 +61,7 @@ class ApiEncryptionTest {
     }
 
     @Test
-    fun invalidConfigStopsBeforeBusinessRequestEvenWithValidKey() = runBlocking {
+    fun configRejectsInvalidModesAndMissingOrAmbiguousKeys() = runBlocking {
         val rsa = RSAKeyGenerator(3072).generate()
         val public = com.nimbusds.jose.jwk.RSAKey.Builder(rsa.toPublicJWK())
             .algorithm(JWEAlgorithm.RSA_OAEP_256).keyID(rsa.computeThumbprint().toString()).build()
@@ -71,35 +69,31 @@ class ApiEncryptionTest {
         val configs = listOf(EncryptionConfig(1, "off", key), EncryptionConfig(1, "optional", key),
             EncryptionConfig(1, "required"), EncryptionConfig(1, "required", key,
                 NoiseConfig(1, "Noise_NK_25519_ChaChaPoly_SHA256", "A".repeat(43), "B".repeat(43), 1_800_000)))
-        val requests = CopyOnWriteArrayList<String>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            exchange.use {
-                val config = configs.getOrNull(requests.size)
-                requests.add(it.requestMethod + " " + it.requestURI.path)
-                if (it.requestHeaders.containsKey("Authorization") || it.requestBody.read() != -1) requests.add("unexpected-data")
-                val bytes = if (config == null) byteArrayOf(1) else json.encodeToString(EncryptionConfig.serializer(), config).encodeToByteArray()
-                it.sendResponseHeaders(200, bytes.size.toLong())
-                it.responseBody.write(bytes)
-            }
+        for (config in configs) {
+            val http = HttpClient(MockEngine { respond(json.encodeToString(EncryptionConfig.serializer(), config)) })
+            try {
+                assertFailsWith<IllegalStateException> { ApiEncryption(http).config("https://example.invalid") }
+            } finally { http.close() }
         }
-        server.start()
-        val origin = "http://127.0.0.1:${server.address.port}"
+    }
+
+    @Test
+    fun invalidConfigStopsBeforeBusinessRequestEvenWithValidKey() = runBlocking {
+        val origin = System.getenv("TIDE_INTEROP_URL")?.takeIf { it.isNotBlank() }
+        assumeNotNull(origin)
+        checkNotNull(origin)
         val api = ApiClient(origin, "test", { "synthetic-token" }, { error("未认证响应不得清除登录态") })
         try {
-            for (index in configs.indices) {
+            for (mode in listOf("off", "optional")) {
+                api.useBaseUrl("$origin/$mode")
                 val error = assertFailsWith<ApiException> {
                     api.postJson<String, Unit>("/auth/login", "synthetic-user")
                 }
                 assertEquals(0, error.status)
-                assertEquals(List(index + 1) { "GET /api/app/v1/transport/config" }, requests.toList())
             }
+            api.useBaseUrl(origin)
             assertEquals(1, api.fetchAvatar("$origin/api/avatars/test.webp")?.size)
-            assertEquals("GET /api/avatars/test.webp", requests.last())
-        } finally {
-            api.http.close()
-            server.stop(0)
-        }
+        } finally { api.http.close() }
     }
 
     @Test

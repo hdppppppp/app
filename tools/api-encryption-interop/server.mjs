@@ -8,16 +8,29 @@ const { privateKey, publicKey } = await generateKeyPair('RSA-OAEP-256', { modulu
 const jwk = await exportJWK(publicKey);
 const kid = await calculateJwkThumbprint(jwk);
 const seen = new Set();
+const rejectedModes = new Set();
+let unexpected = 0;
+let avatars = 0;
 const server = createServer(async (request, response) => {
   try {
     if (request.url === '/verified') {
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ verified: seen.size }));
+      response.end(JSON.stringify({ verified: seen.size, rejectedModes: rejectedModes.size, unexpected, avatars }));
       return;
     }
-    if (request.url === '/api/app/v1/transport/config') {
+    const config = /^\/(?:(off|optional)\/)?api\/app\/v1\/transport\/config$/.exec(request.url);
+    if (config || request.url === '/api/avatars/test.webp') {
+      assert.equal(request.method, 'GET');
+      assert.equal(request.headers.authorization, undefined);
+      for await (const chunk of request) assert.equal(chunk.length, 0);
+      if (!config) {
+        avatars++;
+        response.end(Buffer.of(1));
+        return;
+      }
+      if (config[1]) rejectedModes.add(config[1]);
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ version: 1, mode: 'required', key: { ...jwk, kid, alg: 'RSA-OAEP-256' } }));
+      response.end(JSON.stringify({ version: 1, mode: config[1] ?? 'required', key: { ...jwk, kid, alg: 'RSA-OAEP-256' } }));
       return;
     }
     assert.equal(request.url, '/api/app/v1/transport');
@@ -48,6 +61,7 @@ const server = createServer(async (request, response) => {
     response.setHeader('content-type', 'application/jose');
     response.end(encrypted);
   } catch {
+    unexpected++;
     response.statusCode = 400;
     response.end('互通样例不符合协议');
   }
