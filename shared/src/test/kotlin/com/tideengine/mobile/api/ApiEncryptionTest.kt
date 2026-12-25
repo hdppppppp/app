@@ -12,6 +12,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -20,6 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.Base64
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -27,6 +30,49 @@ import org.junit.Assume.assumeNotNull
 
 class ApiEncryptionTest {
     private val json = Json
+
+    @Test
+    fun onlyCanonicalCompactResponsesCanUseTheOneTimeKey() = runBlocking {
+        val id = "2b64cee1-2717-4386-b8ae-510646ec994f"
+        val key = ByteArray(32) { (it + 1).toByte() }
+        val body = EncryptedResponse(1, "app", id, 200, "application/json", body = "e30")
+        val jwe = JWEObject(JWEHeader.Builder(JWEAlgorithm.DIR, EncryptionMethod.A256GCM)
+            .type(JOSEObjectType("tide-api+jwe")).keyID(id).build(),
+            Payload(json.encodeToString(EncryptedResponse.serializer(), body)))
+        jwe.encrypt(DirectEncrypter(key))
+        val wire = jwe.serialize()
+        val parts = wire.split('.')
+        fun replace(index: Int, value: String) = parts.toMutableList().also { it[index] = value }.joinToString(".")
+        val malformed = listOf(
+            wire.substringBeforeLast('.'), "$wire.", replace(0, ""), replace(0, "A".repeat(516)),
+            replace(1, "AA"), replace(2, parts[2].dropLast(2)), replace(2, "+" + parts[2].drop(1)),
+            replace(3, ""), replace(3, "A"), replace(3, "AAB"), replace(3, "AA=="),
+            replace(4, parts[4].dropLast(1)), replace(4, parts[4].dropLast(1) + "B"),
+        )
+        for (invalid in malformed) {
+            val copy = key.copyOf()
+            val pending = PendingEncryption(id, copy, "")
+            assertFailsWith<IllegalStateException> { pending.open(invalid) }
+            assertContentEquals(ByteArray(32), copy)
+            assertFailsWith<IllegalStateException> { pending.open(wire) }
+        }
+        val pending = PendingEncryption(id, key, "")
+        assertEquals(body, pending.open(wire))
+        assertContentEquals(ByteArray(32), key)
+        assertFailsWith<IllegalStateException> { pending.open(wire) }
+        Unit
+    }
+
+    @Test
+    fun cancellationBeforeDispatchReleasesResponseKey() = runBlocking {
+        val key = ByteArray(32) { 1 }
+        val pending = PendingEncryption("cancelled", key, "")
+        launch {
+            cancel()
+            pending.open("")
+        }.join()
+        assertContentEquals(ByteArray(32), key)
+    }
 
     @Test
     fun requestAndResponseKeepPerRequestIdentity() = runBlocking {

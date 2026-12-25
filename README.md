@@ -88,6 +88,7 @@ App 登录令牌的 `aud` 为 `tide-app`，不能用于 Web API；旧版令牌�
 App 业务接口强制加密。客户端只接受 `required` 和唯一的协议配置，拒绝 `off`、`optional`、普通业务响应和未认证的外层错误。
 JWE 使用 `/api/app/v1/transport`（RSA-OAEP-256 / A256GCM），Noise 使用 `/api/app/v1/transport/noise`。
 原方法、资源路径、查询、JWT 和 JSON 请求体进入密文。JWE 为每次请求生成独立响应密钥，Noise 使用会话内独立的收发方向密钥。
+JWE 响应只接受规范的五段无填充 base64url，直接加密模式的密钥段必须为空。请求结束、解析失败或取消时都会清理响应密钥字节数组。
 响应通过认证解密并检查本次请求编号、App 标识后，才交给原 JSON/401 处理。
 握手或解密失败不会明文重试，不自动重发写操作；取消协程保持取消语义。
 切换服务地址后按捕获的地址重新协商，旧地址的迟到 401 不会清理新地址会话。
@@ -169,9 +170,9 @@ gradle :androidApp:assembleRelease "-PtideNoiseKeyId=${TIDE_NOISE_KEY_ID:?请先
 - 密码只保留在页面内存，不写入 rememberSaveable。游戏页面继续使用原有 WebView，
   只替换原生导航和加载状态；未增加游戏多窗口能力。
 
-GitHub Actions 的 build job 执行 debug APK 构建、shared 单元测试与 shared、nativeBridge、androidApp
-三个模块的 lintDebug，并上传 APK 和 lint 报告。手动运行 protect=none 会同时生成
-签名 release APK 并校验签名；构建成功不代表已完成真机交互验收。
+GitHub Actions 的 build job 构建 debug 和未签名 release APK，执行 shared 单元测试、JWE 与 Noise 互通、
+发布包校验和 shared、nativeBridge、androidApp 三个模块的 lintDebug，并上传 debug APK 和 lint 报告。
+手动运行 protect=none 会同时生成签名 release APK 并校验签名。真机交互仍需独立验收。
 
 真机验收范围：浅色/深色、手机/平板/横屏、大字体与键盘避让、登录与协议返回、
 任务执行与开关、解绑确认、头像选图与恢复、资料侧滑返回、更新下载/安装和游戏容器。
