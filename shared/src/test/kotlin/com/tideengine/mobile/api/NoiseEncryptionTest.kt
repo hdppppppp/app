@@ -30,7 +30,7 @@ class NoiseEncryptionTest {
         assumeTrue(!configured.isNullOrBlank())
         val origin = checkNotNull(configured)
         HttpClient { followRedirects = false }.use { http ->
-            val encryption = ApiEncryption(http, true)
+            val encryption = ApiEncryption(http)
             val config = encryption.config(origin)
             assertEquals("Noise_NK_25519_ChaChaPoly_SHA256", config.noise?.suite)
             listOf(null, "{}", "\"" + "a".repeat(128 * 1024) + "\"").map { body ->

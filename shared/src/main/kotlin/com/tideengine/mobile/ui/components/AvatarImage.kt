@@ -84,7 +84,7 @@ fun AvatarImage(
                 value = AvatarUiState.Success(cached)
                 return@runCatching
             }
-            val bytes = withContext(Dispatchers.IO) { ServiceLocator.api.fetchBytes(absolute) }
+            val bytes = withContext(Dispatchers.IO) { ServiceLocator.api.fetchAvatar(absolute) }
             val bitmap = bytes?.let { withContext(Dispatchers.Default) { decode(it) } }
             value = if (bitmap != null) {
                 AvatarBitmapCache.put(absolute, bitmap)

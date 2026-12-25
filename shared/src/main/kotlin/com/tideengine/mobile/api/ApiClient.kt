@@ -1,9 +1,11 @@
 package com.tideengine.mobile.api
 
+import com.tideengine.mobile.shared.BuildConfig
+
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.header
+import io.ktor.client.request.get
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -23,7 +25,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
-import com.tideengine.mobile.shared.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 
@@ -78,7 +79,7 @@ class ApiClient(
         }
     }
 
-    private val encryption = ApiEncryption(http, BuildConfig.API_ENCRYPTION_REQUIRED)
+    private val encryption = ApiEncryption(http)
 
     suspend inline fun <reified T> get(
         path: String,
@@ -100,11 +101,12 @@ class ApiClient(
     suspend inline fun <reified T> delete(path: String): T =
         send(HttpMethod.Delete, path, emptyMap(), null)
 
-    /** 头像等静态资源以二进制下发，不走 JSON 反序列化；失败返回 null 由调用方回退。 */
-    suspend fun fetchBytes(path: String): ByteArray? {
-        val response = execute(HttpMethod.Get, path, emptyMap(), null)
+    /** 公开头像只允许同源 GET，禁止附带业务令牌、查询参数或请求体。 */
+    suspend fun fetchAvatar(url: String): ByteArray? {
+        val origin = root
+        val response = http.get(origin + publicAvatarPath(origin, url))
         if (response.status.value !in 200..299) return null
-        return response.bytes
+        return readBounded(response, 512 * 1024)
     }
 
     @PublishedApi
@@ -148,29 +150,19 @@ class ApiClient(
         }
 
         val response: ApiResponse = try {
-            // 调试器与 ptrace 检查由同仓 JNI 实现提供，只在正式构建执行，开发构建和测试不受阻。
+            // 发布版只拒绝本次业务请求，保留开发构建调试能力。
             if (!BuildConfig.DEBUG && BuildConfig.API_ANTI_DEBUG_ENABLED && NoiseNative.isDebuggerAttached()) {
                 throw SecurityException("发布版检测到调试器")
             }
-            val config = if (url.startsWith("/api/app/v1/")) withTimeout(10_000) { encryption.config(origin) } else null
-            if (config == null || config.mode == "off") {
-                val plain = http.request(origin + url) {
-                    this.method = method
-                    // 头像是公开静态资源，不得因排除 JWE 而额外暴露登录令牌。
-                    if (config != null) requestToken?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
-                    if (rawJsonBody != null) setBody(TextContent(rawJsonBody, ContentType.Application.Json))
+            val config = withTimeout(10_000) { encryption.config(origin) }
+            encryption.prepare(config, method.value, url, requestToken, rawJsonBody, origin).use { pending ->
+                val outer = http.request(origin + pending.endpoint) {
+                    this.method = HttpMethod.Post
+                    setBody(TextContent(pending.wire, ContentType.parse(pending.mediaType)))
                 }
-                ApiResponse(plain.status, readBounded(plain))
-            } else {
-                encryption.prepare(config, method.value, url, requestToken, rawJsonBody, origin).use { pending ->
-                    val outer = http.request(origin + pending.endpoint) {
-                        this.method = HttpMethod.Post
-                        setBody(TextContent(pending.wire, ContentType.parse(pending.mediaType)))
-                    }
-                    check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == pending.mediaType)
-                    val result = pending.open(readBounded(outer).toString(Charsets.UTF_8))
-                    ApiResponse(HttpStatusCode.fromValue(result.status), Base64.getUrlDecoder().decode(result.body))
-                }
+                check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == pending.mediaType)
+                val result = pending.open(readBounded(outer).toString(Charsets.UTF_8))
+                ApiResponse(HttpStatusCode.fromValue(result.status), Base64.getUrlDecoder().decode(result.body))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -210,7 +202,7 @@ class ApiClient(
     }
 
     /** 按实际接收字节限额，不能只相信 Content-Length。 */
-    private suspend fun readBounded(response: HttpResponse): ByteArray {
+    private suspend fun readBounded(response: HttpResponse, limit: Int = ENCRYPTED_MAX_BYTES): ByteArray {
         val channel = response.bodyAsChannel()
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -218,7 +210,7 @@ class ApiClient(
             while (!channel.isClosedForRead) {
                 val count = channel.readAvailable(buffer, 0, buffer.size)
                 if (count < 0) break
-                check(output.size() + count <= ENCRYPTED_MAX_BYTES)
+                check(output.size() + count <= limit)
                 output.write(buffer, 0, count)
             }
             return output.toByteArray()
