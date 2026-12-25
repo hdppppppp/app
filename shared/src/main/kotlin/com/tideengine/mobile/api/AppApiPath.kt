@@ -6,8 +6,13 @@ internal fun appApiPath(resourcePath: String): String {
     require(!resourcePath.contains('\\') && !resourcePath.contains('%') &&
         !resourcePath.contains('?') && !resourcePath.contains('#'))
     require(resourcePath.split('/').none { it == "." || it == ".." })
-    if (resourcePath.startsWith("/api/avatars/")) return resourcePath
     require(!resourcePath.startsWith("/api/") && !resourcePath.startsWith("/web/") &&
         !resourcePath.startsWith("/app/"))
     return "/api/app/v1$resourcePath"
 }
+
+private val avatarPath = Regex("""/api/avatars/[a-zA-Z0-9_-]+\.(jpg|png|webp)""")
+
+/** 图片缓存以绝对地址索引，切换服务器后不得把旧地址发往其他来源。 */
+internal fun publicAvatarPath(origin: String, url: String): String =
+    url.removePrefix(origin).also { require(avatarPath.matches(it)) }

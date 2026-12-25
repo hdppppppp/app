@@ -12,11 +12,6 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -40,7 +35,7 @@ class ApiEncryptionTest {
             .algorithm(JWEAlgorithm.RSA_OAEP_256).keyID(rsa.computeThumbprint().toString()).build()
         val http = HttpClient(MockEngine { error("本测试不访问网络") })
         try {
-            val crypto = ApiEncryption(http, required = true)
+            val crypto = ApiEncryption(http)
             val config = EncryptionConfig(1, "required", json.parseToJsonElement(public.toJSONString()).jsonObject)
             crypto.prepare(config, "POST", "/api/app/v1/auth/login", null, "{\"identifier\":\"isolated-user\"}").use { pending ->
                 assertFalse(pending.wire.contains("isolated-user"))
@@ -66,31 +61,54 @@ class ApiEncryptionTest {
     }
 
     @Test
-    fun requiredBuildRejectsDisabledServer() = runBlocking {
-        val http = HttpClient(MockEngine { respond("{\"version\":1,\"mode\":\"off\"}") })
+    fun configRejectsInvalidModesAndMissingOrAmbiguousKeys() = runBlocking {
+        val rsa = RSAKeyGenerator(3072).generate()
+        val public = com.nimbusds.jose.jwk.RSAKey.Builder(rsa.toPublicJWK())
+            .algorithm(JWEAlgorithm.RSA_OAEP_256).keyID(rsa.computeThumbprint().toString()).build()
+        val key = json.parseToJsonElement(public.toJSONString()).jsonObject
+        val configs = listOf(EncryptionConfig(1, "off", key), EncryptionConfig(1, "optional", key),
+            EncryptionConfig(1, "required"), EncryptionConfig(1, "required", key,
+                NoiseConfig(1, "Noise_NK_25519_ChaChaPoly_SHA256", "A".repeat(43), "B".repeat(43), 1_800_000)))
+        for (config in configs) {
+            val http = HttpClient(MockEngine { respond(json.encodeToString(EncryptionConfig.serializer(), config)) })
+            try {
+                assertFailsWith<IllegalStateException> { ApiEncryption(http).config("https://example.invalid") }
+            } finally { http.close() }
+        }
+    }
+
+    @Test
+    fun invalidConfigStopsBeforeBusinessRequestEvenWithValidKey() = runBlocking {
+        val origin = System.getenv("TIDE_INTEROP_URL")?.takeIf { it.isNotBlank() }
+        assumeNotNull(origin)
+        checkNotNull(origin)
+        val api = ApiClient(origin, "test", { "synthetic-token" }, { error("未认证响应不得清除登录态") })
         try {
-            assertFailsWith<IllegalStateException> { ApiEncryption(http, required = true).config("https://example.invalid") }
-            assertEquals("off", ApiEncryption(http, required = false).config("https://example.invalid").mode)
-        } finally { http.close() }
+            for (mode in listOf("off", "optional")) {
+                api.useBaseUrl("$origin/$mode")
+                val error = assertFailsWith<ApiException> {
+                    api.postJson<String, Unit>("/auth/login", "synthetic-user")
+                }
+                assertEquals(0, error.status)
+            }
+            api.useBaseUrl(origin)
+            assertEquals(1, api.fetchAvatar("$origin/api/avatars/test.webp")?.size)
+        } finally { api.http.close() }
     }
 
     @Test
     fun nodeJoseInteroperability() = runBlocking {
         val origin = System.getenv("TIDE_INTEROP_URL")?.takeIf { it.isNotBlank() }
         assumeNotNull(origin)
-        val http = HttpClient()
+        var unauthorized = false
+        val api = ApiClient(origin!!, "test", { "synthetic-interop-token" }, { unauthorized = true })
         try {
-            val crypto = ApiEncryption(http, required = true)
-            crypto.prepare(crypto.config(origin!!), "POST", "/api/app/v1/auth/login", "synthetic-interop-token",
-                "{\"identifier\":\"synthetic-user\"}").use { pending ->
-                val outer = http.post("$origin/api/app/v1/transport") {
-                    setBody(TextContent(pending.wire, ContentType.parse("application/jose")))
-                }
-                assertEquals(200, outer.status.value)
-                val result = pending.open(outer.bodyAsText())
-                assertEquals(401, result.status)
-                assertEquals("{\"message\":\"跨语言互通完成\"}", Base64.getUrlDecoder().decode(result.body).toString(Charsets.UTF_8))
+            val error = assertFailsWith<ApiException> {
+                api.postJson<Map<String, String>, Unit>("/auth/login", mapOf("identifier" to "synthetic-user"))
             }
-        } finally { http.close() }
+            assertEquals(401, error.status)
+            assertEquals("跨语言互通完成", error.message)
+            assertEquals(true, unauthorized)
+        } finally { api.http.close() }
     }
 }
