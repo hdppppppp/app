@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌图形跟随 Web 的浅色与深色配色，独立于系统强调色。 -->
+    <color name="tide_logo">#C95735</color>
+</resources>

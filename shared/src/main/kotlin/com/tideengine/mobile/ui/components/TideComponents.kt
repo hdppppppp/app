@@ -1,12 +1,13 @@
 package com.tideengine.mobile.ui.components
 
 import android.content.res.Resources
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tideengine.mobile.api.ApiException
@@ -28,14 +29,11 @@ object TideDefaults {
 
 @Composable
 fun TideLogo(modifier: Modifier = Modifier, size: Int = 72) {
-    Surface(
-        modifier = modifier.size(size.dp), shape = CircleShape,
-        color = COUITheme.colorScheme.primary, contentColor = COUITheme.colorScheme.onPrimary,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.brand_mark), style = COUITheme.textStyles.headlineL)
-        }
-    }
+    Image(
+        painter = painterResource(R.drawable.ic_tide_logo),
+        contentDescription = null,
+        modifier = modifier.size(size.dp),
+    )
 }
 
 /** 表单内容使用统一内边距；偏好行卡片应直接用 CardListGroup 的行内边距。 */

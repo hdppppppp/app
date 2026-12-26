@@ -144,6 +144,9 @@ RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启�
 统一入口主题覆盖连接与更新阶段，跟随系统浅色/深色；Android 13 以下关闭材质模糊，
 使用主题实底。暗色浮动导航保持实底，避免正文与导航标签重叠。
 
+- 桌面、连接页、启动页、登录注册页和后台通知共用 `shared/src/main/res/drawable/ic_tide_logo.xml`。
+  更新图形时同步 Web 仓库 `web-shared/src/assets/tide-engine-logo.svg` 的两条路径和视窗原点。
+  桌面图标的留白单独在 `ic_launcher_foreground.xml` 中调整，通知小图标保留透明底。
 - 每个页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
   coui-nav 提供页面过渡、系统返回和侧滑返回。
 - 偏好卡片使用 CardListGroup、BasicComponent、ArrowPreference、SwitchPreference，

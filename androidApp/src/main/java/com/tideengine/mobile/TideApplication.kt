@@ -14,6 +14,7 @@ import com.tideengine.mobile.connect.ServerConnectManager
 import com.tideengine.mobile.connect.SharedPreferencesServerAddressStore
 import com.tideengine.mobile.keepalive.KEEP_ALIVE_REMOTE_PROCESS_SUFFIX
 import com.tideengine.mobile.keepalive.KeepAliveStats
+import com.tideengine.mobile.shared.R as SharedR
 import kotlinx.coroutines.launch
 
 class TideApplication : Application() {
@@ -94,7 +95,9 @@ class TideApplication : Application() {
             setChannelName("后台保活")
             setTitle("潮汐引擎后台运行中")
             setContent("Cactus 保活测试运行中")
-            setSmallIcon(R.drawable.ic_launcher)
+
+            // 系统按透明度生成通知图标，带底色的桌面图标会变成实心色块。
+            setSmallIcon(SharedR.drawable.ic_tide_logo)
             hideNotification(false)
             hideNotificationAfterO(false)
             setWorkerEnabled(false)
