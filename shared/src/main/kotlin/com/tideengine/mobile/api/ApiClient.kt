@@ -1,10 +1,11 @@
 package com.tideengine.mobile.api
 
+import com.tideengine.mobile.shared.BuildConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.get
-import io.ktor.client.request.request
+import io.ktor.client.request.prepareGet
+import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -24,7 +25,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
-import java.util.Base64
 
 @PublishedApi
 internal data class ApiResponse(val status: HttpStatusCode, val bytes: ByteArray)
@@ -102,9 +102,9 @@ class ApiClient(
     /** 公开头像只允许同源 GET，禁止附带业务令牌、查询参数或请求体。 */
     suspend fun fetchAvatar(url: String): ByteArray? {
         val origin = root
-        val response = http.get(origin + publicAvatarPath(origin, url))
-        if (response.status.value !in 200..299) return null
-        return readBounded(response, 512 * 1024)
+        return http.prepareGet(origin + publicAvatarPath(origin, url)).execute { response ->
+            if (response.status.value !in 200..299) null else readBounded(response, 512 * 1024)
+        }
     }
 
     @PublishedApi
@@ -115,14 +115,18 @@ class ApiClient(
         rawJsonBody: String?,
     ): T {
         val response = execute(method, path, query, rawJsonBody)
-        if (response.status.value in 200..299) {
-            if (T::class == Unit::class) {
-                @Suppress("UNCHECKED_CAST")
-                return Unit as T
+        try {
+            if (response.status.value in 200..299) {
+                if (T::class == Unit::class) {
+                    @Suppress("UNCHECKED_CAST")
+                    return Unit as T
+                }
+                return json.decodeFromString(response.bytes.decodeToString(throwOnInvalidSequence = true))
             }
-            return json.decodeFromString(response.bytes.toString(Charsets.UTF_8))
+            throw errorFrom(response)
+        } finally {
+            response.bytes.fill(0)
         }
-        throw errorFrom(response)
     }
 
     @PublishedApi
@@ -133,6 +137,15 @@ class ApiClient(
         rawJsonBody: String?,
     ): ApiResponse {
         val origin = root
+
+        // 检查失败时不读取登录令牌，不发送握手或业务报文，同时停止复用原生会话。
+        val allowed = transportEnvironmentAllowed(BuildConfig.DEBUG, BuildConfig.API_ANTI_DEBUG_ENABLED) {
+            NoiseNative.isDebuggerAttached()
+        }
+        if (!allowed) {
+            encryption.invalidate()
+            throw ApiException(status = 0, code = "SECURITY_CHECK_FAILED", message = "当前运行环境无法通过安全检查")
+        }
         val requestToken = tokenProvider()
         val url = buildString {
             append(appApiPath(path))
@@ -150,17 +163,18 @@ class ApiClient(
         val response: ApiResponse = try {
             val config = withTimeout(10_000) { encryption.config(origin) }
             encryption.prepare(config, method.value, url, requestToken, rawJsonBody, origin).use { pending ->
-                val outer = http.request(origin + pending.endpoint) {
+                http.prepareRequest(origin + pending.endpoint) {
                     this.method = HttpMethod.Post
                     setBody(TextContent(pending.wire, ContentType.parse(pending.mediaType)))
+                }.execute { outer ->
+                    check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == pending.mediaType)
+                    val result = pending.open(readBounded(outer).decodeToString(throwOnInvalidSequence = true))
+                    ApiResponse(HttpStatusCode.fromValue(result.status), result.body.decodeTransportBytes())
                 }
-                check(outer.status.value == 200 && outer.headers["Content-Type"]?.substringBefore(';') == pending.mediaType)
-                val result = pending.open(readBounded(outer).toString(Charsets.UTF_8))
-                ApiResponse(HttpStatusCode.fromValue(result.status), Base64.getUrlDecoder().decode(result.body))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Throwable) {
+        } catch (_: Throwable) {
             encryption.invalidate()
             throw ApiException(
                 status = 0,
@@ -185,22 +199,6 @@ class ApiClient(
             message = errorMessage(text),
             payload = text,
         )
-    }
-
-    /** 按实际接收字节限额，不能只相信 Content-Length。 */
-    private suspend fun readBounded(response: HttpResponse, limit: Int = ENCRYPTED_MAX_BYTES): ByteArray {
-        val channel = response.bodyAsChannel()
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        try {
-            while (!channel.isClosedForRead) {
-                val count = channel.readAvailable(buffer, 0, buffer.size)
-                if (count < 0) break
-                check(output.size() + count <= limit)
-                output.write(buffer, 0, count)
-            }
-            return output.toByteArray()
-        } finally { channel.cancel(null) }
     }
 
     @PublishedApi
@@ -266,5 +264,39 @@ class ApiClient(
 
     private companion object {
         const val HEX = "0123456789ABCDEF"
+    }
+}
+
+/** 开发构建不加载 JNI 检查。发布构建的原生模块缺失或签名不匹配时，业务请求也须停止。 */
+internal inline fun transportEnvironmentAllowed(debug: Boolean, enabled: Boolean, attached: () -> Boolean): Boolean {
+    if (debug || !enabled) return true
+    return try {
+        !attached()
+    } catch (_: LinkageError) {
+        false
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
+    }
+}
+
+/** 配合 Ktor 流式响应使用，按实际读取字节数限制配置、握手和业务报文的内存开销。 */
+internal suspend fun readBounded(response: HttpResponse, limit: Int = ENCRYPTED_MAX_BYTES): ByteArray {
+    val channel = response.bodyAsChannel()
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    try {
+        response.headers["Content-Length"]?.let { check(it.toLong() in 0..limit.toLong()) }
+        while (!channel.isClosedForRead) {
+            val count = channel.readAvailable(buffer, 0, buffer.size)
+            if (count < 0) break
+            check(output.size() + count <= limit)
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    } finally {
+        buffer.fill(0)
+        channel.cancel(null)
     }
 }

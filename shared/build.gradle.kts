@@ -8,6 +8,12 @@ plugins {
     alias(libs.plugins.compose)
 }
 
+// 固定的是公开密钥的 SHA-256 指纹。独立部署可以预置此值，不能从首次握手的网络响应自签信任。
+val noiseKeyId = providers.gradleProperty("tideNoiseKeyId").orNull
+require(noiseKeyId == null || Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]").matches(noiseKeyId)) {
+    "tideNoiseKeyId 必须是 SHA-256 公钥指纹的 43 位无填充 base64url"
+}
+
 android {
     namespace = "com.tideengine.mobile.shared"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -15,6 +21,15 @@ android {
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
         minSdk = libs.versions.minSdk.get().toInt()
+        buildConfigField("boolean", "API_ANTI_DEBUG_ENABLED", providers.gradleProperty("tideAntiDebugEnabled")
+            .map { it.toBooleanStrict() }.getOrElse(true).toString())
+        buildConfigField("String", "NOISE_KEY_ID", "\"\"")
+    }
+
+    buildTypes {
+        getByName("release") {
+            buildConfigField("String", "NOISE_KEY_ID", "\"${noiseKeyId.orEmpty()}\"")
+        }
     }
 
     buildFeatures {

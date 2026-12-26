@@ -145,9 +145,12 @@ jobs:
             sleep 0.1
           done
           export TIDE_NOISE_INTEROP_URL="http://127.0.0.1:$(cat "$noiseReady")"
-          gradle :androidApp:assembleDebug :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
+          gradle :androidApp:assembleDebug :androidApp:assembleRelease :shared:testDebugUnitTest :shared:lintDebug :nativeBridge:lintDebug :androidApp:lintDebug --build-cache --stacktrace
           node --input-type=module -e 'const r = await fetch(process.env.TIDE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified !== 1 || s.rejectedModes !== 2 || s.unexpected !== 0 || s.avatars !== 1) throw new Error("Unexpected transport counts: " + JSON.stringify(s)); console.log("JWE interoperability verified", s);'
           node --input-type=module -e 'const r = await fetch(process.env.TIDE_NOISE_INTEROP_URL + "/verified"); const s = await r.json(); if (s.verified < 3) throw new Error("Noise interoperability was not executed"); console.log("Noise JNI and Node interoperability verified");'
+
+      - name: Verify release APK transport libraries
+        run: node tools/verify-transport-apk.mjs
 
       - name: Upload Android lint reports
         if: always()
@@ -262,6 +265,9 @@ jobs:
             fi
           done
           gradle :androidApp:assembleRelease --build-cache --stacktrace
+
+      - name: Verify release APK transport libraries
+        run: node tools/verify-transport-apk.mjs
 
       - name: Verify APK signature
         run: |
