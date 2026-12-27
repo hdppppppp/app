@@ -32,6 +32,15 @@ class ApiEncryptionTest {
     private val json = Json
 
     @Test
+    fun compactHeaderLimitMatchesTheWebAndServerValidators() {
+        for (length in listOf(508, 512, 514, 516, 1024)) {
+            val wire = "A".repeat(length) + "..AAAAAAAAAAAAAAAA.AA.AAAAAAAAAAAAAAAAAAAAAA"
+            if (length <= 512) wire.checkJweResponse()
+            else assertFailsWith<IllegalStateException> { wire.checkJweResponse() }
+        }
+    }
+
+    @Test
     fun onlyCanonicalCompactResponsesCanUseTheOneTimeKey() = runBlocking {
         val id = "2b64cee1-2717-4386-b8ae-510646ec994f"
         val key = ByteArray(32) { (it + 1).toByte() }
