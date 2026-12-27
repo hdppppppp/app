@@ -5,15 +5,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -27,10 +31,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -55,8 +64,8 @@ import com.tideengine.mobile.ui.legal.AgreementContents
 import com.tideengine.mobile.ui.legal.AgreementKind
 import com.tideengine.mobile.ui.legal.AgreementReader
 import com.tideengine.mobile.shared.R
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
 import io.github.suqi8.coui.kmp.basic.InputView
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
@@ -64,8 +73,9 @@ import io.github.suqi8.coui.kmp.nav.core.NavKey
 import io.github.suqi8.coui.kmp.nav.core.rememberNavBackStack
 import io.github.suqi8.coui.kmp.nav.transition.NavSwipeDirection
 import io.github.suqi8.coui.kmp.nav.transition.NavTransitions
-import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.CouiHapticEffect
+import io.github.suqi8.coui.kmp.utils.rememberCouiHaptic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -308,20 +318,15 @@ private fun LoginForm(
                 )
             }
 
+            KeepSignedInOption(
+                checked = rememberMe,
+                onCheckedChange = onRememberMeChange,
+                enabled = !loading,
+                modifier = Modifier.align(Alignment.Start).padding(top = 4.dp),
+            )
+
             FormError(error)
-
-            Card(modifier = Modifier.padding(top = 16.dp).fillMaxWidth()) {
-                CardListGroup {
-                    item {
-                        CheckboxPreference(
-                            title = stringResource(R.string.login_remember), checked = rememberMe,
-                            onCheckedChange = onRememberMeChange, enabled = !loading,
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
 
             TidePrimaryButton(
                 text = stringResource(R.string.login_submit),
@@ -346,6 +351,50 @@ private fun LoginForm(
             Spacer(Modifier.height(10.dp))
             ServerFootnote()
         }
+    }
+}
+
+@Composable
+private fun KeepSignedInOption(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = COUITheme.colorScheme
+    val haptic = rememberCouiHaptic()
+    val label = stringResource(R.string.login_remember)
+
+    // 文字和图标共用一个点击目标，读屏只播报一次勾选状态。
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = {
+                    haptic(CouiHapticEffect.Switch)
+                    onCheckedChange(it)
+                },
+            )
+            .clearAndSetSemantics { contentDescription = label }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            state = ToggleableState(checked),
+            onClick = null,
+            colors = CheckboxDefaults.checkboxColors(uncheckedBackgroundColor = scheme.labelSecondary),
+            enabled = enabled,
+        )
+        Text(
+            text = label,
+            style = COUITheme.textStyles.bodyM,
+            color = if (enabled) scheme.labelPrimaryVariant else scheme.labelTertiary,
+        )
     }
 }
 

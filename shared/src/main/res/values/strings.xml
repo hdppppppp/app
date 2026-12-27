@@ -117,7 +117,7 @@
     <string name="login_account_hint">Enter email or username</string>
     <string name="login_password">Password</string>
     <string name="login_password_hint">At least 8 characters</string>
-    <string name="login_remember">Remember me</string>
+    <string name="login_remember">Keep me signed in</string>
     <string name="login_submit">Sign in</string>
     <string name="login_agreement_prefix">"By signing in, you agree to "</string>
     <string name="register_agreement_prefix">"By registering, you agree to "</string>
