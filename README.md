@@ -271,7 +271,9 @@ GitHub Actions 的 build job 构建 debug 和未签名 release APK，执行 shar
 本 App 的 `rust/` 只保存完整提交与 SHA-256 产物锁、下载工具；构建前运行 `node rust/sync.mjs`，不在 App 仓库编译或复制维护 Rust。
 GitHub CI 对产物按锁文件缓存，每次仍检查大小和摘要；生成的 JNI 库、Kotlin 声明与第三方许可不提交，许可随 APK 交付。
 App 可使用服务端明确配置的 Noise 会话协议，默认 JWE 兼容；失败不会切换协议或明文重试。
-Noise v1 两个握手报文分别为 48 字节，握手请求限时 10 秒。会话最长 30 分钟，提前 5 分钟更新，失效后等待在途请求释放句柄。业务 JWT、CAP 与权限继续由原 API 校验。配置响应限 4 KiB，握手响应限 2 KiB，加密报文限 32 MiB。临时明文和响应密钥字节数组在用后清理，字符串和库内副本无法保证立即擦除。
+Noise v1 两个握手报文分别为 48 字节，握手请求限时 10 秒。会话最长 30 分钟，提前 5 分钟更新，复用时同时检查服务端到期时间和本地单调时钟。空闲会话按剩余期限定时退役，客户端关闭或会话失效时取消定时任务。旧会话拒绝新请求，最后一个在途请求结束后只释放一次句柄。系统挂起可能推迟定时任务，恢复后的请求仍要通过期限检查。
+
+业务 JWT、CAP 与权限继续由原 API 校验。配置响应限 4 KiB，握手响应限 2 KiB，加密报文限 32 MiB。临时明文和响应密钥字节数组在用后清理，字符串和库内副本无法保证立即擦除。
 
 本次锁定 [crypto 构建 51913836874](https://github.com/hdppppppp/crypto/actions/runs/51913836874)。发布包支持 arm64-v8a、armeabi-v7a 和 x86_64。32 位 x86 缺少对应的 JNI 库，不打入发布包。完成 `:androidApp:assembleRelease` 后运行 `node tools/verify-transport-apk.mjs`，需要 PATH 中的 unzip、Android SDK Build Tools 36.0.0 和 Node.js 22。CI 会检查实际 APK 内的架构、库和许可摘要、16 KiB 对齐、调试标志及 R8 的 JNI 类名。
 新增协议的云端互通验证不代表完成真机业务验收，生产启用仍须可信 HTTPS。
