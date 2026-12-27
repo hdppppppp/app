@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -73,6 +75,7 @@ import com.tideengine.mobile.ui.legal.AgreementContents
 import com.tideengine.mobile.ui.legal.AgreementKind
 import com.tideengine.mobile.ui.legal.AgreementReader
 import com.tideengine.mobile.shared.R
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
@@ -291,6 +294,7 @@ private fun LoginForm(
         contentAlignment = Alignment.TopCenter,
     ) {
         val compact = maxHeight < 480.dp || LocalDensity.current.fontScale > 1.3f
+        val scheme = COUITheme.colorScheme
 
         // 空间充足时把余量分给页头和页尾，键盘弹出或字体放大时允许整页滚动。
         Column(
@@ -299,7 +303,7 @@ private fun LoginForm(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = maxHeight)
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = if (maxWidth < 360.dp) 16.dp else 24.dp)
                 .padding(top = if (compact) 4.dp else 12.dp, bottom = if (compact) 12.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -341,6 +345,10 @@ private fun LoginForm(
                 modifier = Modifier.heightIn(min = 48.dp),
                 enabled = !loading && identifier.isNotBlank() && password.isNotBlank(),
                 loading = loading,
+                colors = ButtonDefaults.buttonColorsPrimary(
+                    disabledColor = scheme.primary.copy(alpha = 0.14f),
+                    disabledContentColor = scheme.labelPrimaryVariant,
+                ),
                 onClick = onSubmit,
             )
 
@@ -403,55 +411,68 @@ private fun LoginField(
     val scheme = COUITheme.colorScheme
     // COUI InputView 默认明文。登录密码初始遮挡，显隐选择不跨表单恢复。
     var revealed by remember { mutableStateOf(false) }
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(end = if (isPassword) 0.dp else 16.dp)
-            .semantics { contentDescription = label },
-        backgroundMode = TextFieldMode.None,
-        minHeight = 58.dp,
-        label = label,
-        singleLine = true,
-        enabled = enabled,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Email,
-            imeAction = if (isPassword) ImeAction.Done else ImeAction.Next,
-        ),
-        visualTransformation = if (isPassword && !revealed) {
-            remember { PasswordVisualTransformation() }
-        } else VisualTransformation.None,
-        leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = scheme.labelSecondary,
-                modifier = Modifier.padding(start = 16.dp, end = 12.dp).size(20.dp),
-            )
-        },
-        trailingIcon = if (isPassword) {
-            {
-                IconButton(
-                    onClick = { revealed = !revealed },
-                    modifier = Modifier.padding(end = 4.dp),
-                    enabled = enabled,
-                    material = false,
-                    minWidth = 48.dp,
-                    minHeight = 48.dp,
-                ) {
-                    Icon(
-                        imageVector = if (revealed) COUIIcons.Show else COUIIcons.Hide,
-                        contentDescription = stringResource(
-                            if (revealed) R.string.login_hide_password else R.string.login_show_password,
-                        ),
-                        tint = scheme.labelSecondary,
-                        modifier = Modifier.size(22.dp),
-                    )
+    // COUI 2.1.0 的单行输入框不计入多行提示的高度。由提示撑开整行，
+    // 输入后保留同样的高度，避免大字号下文字越界或键入时按钮跳动。
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = label,
+            style = COUITheme.textStyles.bodyXL,
+            color = if (value.isEmpty()) scheme.labelSecondary else Color.Transparent,
+            modifier = Modifier
+                .padding(start = 48.dp, end = if (isPassword) 52.dp else 16.dp, top = 9.dp, bottom = 9.dp)
+                .clearAndSetSemantics {},
+        )
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .matchParentSize()
+                .padding(end = if (isPassword) 0.dp else 16.dp)
+                .semantics { contentDescription = label },
+            backgroundMode = TextFieldMode.None,
+            singleLine = true,
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Email,
+                imeAction = if (isPassword) ImeAction.Done else ImeAction.Next,
+            ),
+            visualTransformation = if (isPassword && !revealed) {
+                remember { PasswordVisualTransformation() }
+            } else VisualTransformation.None,
+            leadingIcon = {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = scheme.labelSecondary,
+                    modifier = Modifier.padding(start = 16.dp, end = 12.dp).size(20.dp),
+                )
+            },
+            trailingIcon = if (isPassword) {
+                {
+                    IconButton(
+                        onClick = { revealed = !revealed },
+                        modifier = Modifier.padding(end = 4.dp),
+                        enabled = enabled,
+                        material = false,
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ) {
+                        Icon(
+                            imageVector = if (revealed) COUIIcons.Show else COUIIcons.Hide,
+                            contentDescription = stringResource(
+                                if (revealed) R.string.login_hide_password else R.string.login_show_password,
+                            ),
+                            tint = scheme.labelSecondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
-            }
-        } else null,
-    )
+            } else null,
+        )
+    }
 }
 
 @Composable
@@ -801,26 +822,35 @@ private fun AgreementText(prefix: String, onShowLegal: (AgreementKind) -> Unit) 
     val agreementUser = stringResource(R.string.login_agreement_user)
     val agreementAnd = stringResource(R.string.login_agreement_and)
     val agreementPrivacy = stringResource(R.string.login_agreement_privacy)
-    Text(
-        text = buildAnnotatedString {
-            append(prefix)
-            withStyle(SpanStyle(color = scheme.primary)) {
-                withLink(
-                    LinkAnnotation.Clickable("user") { onShowLegal(AgreementKind.User) },
-                ) { append(agreementUser) }
-            }
-            append(agreementAnd)
-            withStyle(SpanStyle(color = scheme.primary)) {
-                withLink(
-                    LinkAnnotation.Clickable("privacy") { onShowLegal(AgreementKind.Privacy) },
-                ) { append(agreementPrivacy) }
-            }
-        },
-        style = COUITheme.textStyles.bodyXS,
-        color = scheme.labelSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val style = COUITheme.textStyles.bodyXS
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 优先在说明和两份文档之间换行，不让文档名在大字号下被切成两截。
+        fun fits(text: String) = measurer.measure(text, style, softWrap = false).size.width <= constraints.maxWidth
+        val links = agreementUser + agreementAnd + agreementPrivacy
+        val separatePrefix = !fits(prefix + links)
+        val separateLinks = separatePrefix && !fits(links)
+        Text(
+            text = buildAnnotatedString {
+                append(if (separatePrefix) prefix.trimEnd() + "\n" else prefix)
+                withStyle(SpanStyle(color = scheme.primary)) {
+                    withLink(
+                        LinkAnnotation.Clickable("user") { onShowLegal(AgreementKind.User) },
+                    ) { append(agreementUser) }
+                }
+                append(if (separateLinks) agreementAnd.trimEnd() + "\n" else agreementAnd)
+                withStyle(SpanStyle(color = scheme.primary)) {
+                    withLink(
+                        LinkAnnotation.Clickable("privacy") { onShowLegal(AgreementKind.Privacy) },
+                    ) { append(agreementPrivacy) }
+                }
+            },
+            style = style,
+            color = scheme.labelSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable

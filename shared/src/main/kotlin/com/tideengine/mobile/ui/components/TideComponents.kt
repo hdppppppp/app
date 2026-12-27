@@ -50,11 +50,12 @@ fun TidePrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    colors: ButtonColors = ButtonDefaults.buttonColorsPrimary(),
     onClick: () -> Unit,
 ) {
     Button(
         onClick = onClick, modifier = modifier.fillMaxWidth().heightIn(min = TideDefaults.TouchHeight),
-        enabled = enabled && !loading, colors = ButtonDefaults.buttonColorsPrimary(),
+        enabled = enabled && !loading, colors = colors,
     ) {
         Text(if (loading) stringResource(R.string.common_processing) else text, style = COUITheme.textStyles.buttonL)
     }

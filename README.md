@@ -170,6 +170,8 @@ RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启�
 
 GitHub Actions 的 build job 构建 debug 和未签名 release APK，执行 shared 单元测试、JWE 与 Noise 互通、
 发布包校验和 shared、nativeBridge、androidApp 三个模块的 lintDebug，并上传 debug APK 和 lint 报告。
+云端 Debug 包使用 `com.tideengine.mobile.debug`，可与正式版 `com.tideengine.mobile` 在同一设备上并存。
+两者的应用数据各自独立。安装前请核对包名和签名，不要卸载正式版。
 手动运行 protect=none 会同时生成签名 release APK 并校验签名。真机交互仍需独立验收。
 
 真机验收范围：浅色/深色、手机/平板/横屏、大字体与键盘避让、登录与协议返回、
