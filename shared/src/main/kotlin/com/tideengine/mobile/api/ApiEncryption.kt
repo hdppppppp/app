@@ -40,7 +40,7 @@ internal fun String.encodeTransportBody(): String {
 /** 末尾未使用的位必须为零。按区间检查可避免复制或重新编码整个密文。 */
 private fun String.checkBase64Url(start: Int, end: Int) {
     when ((end - start) % 4) {
-        1 -> error("加密内容编码无效")
+        1 -> error("请求内容编码无效")
         2 -> check(this[end - 1] in "AQgw")
         3 -> check(this[end - 1] in "AEIMQUYcgkosw048")
     }
