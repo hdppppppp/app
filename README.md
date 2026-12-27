@@ -5,6 +5,8 @@ Jetpack Compose + [COUI](https://github.com/suqi8/coui) 的 Android 客户端，
 
 本目录是独立 Git 仓库，不参与上级 npm workspaces，也不影响 `server/` 与 `client/`。
 
+**Android 必须使用 GitHub Actions 云端构建，禁止本地构建。** Debug、Release、预览包和模拟器测试包均适用。详见[项目规范](AGENTS.md)。
+
 ## 目录
 
 ```text
@@ -40,21 +42,11 @@ COUI 2.1.0 的 Android AAR 声明 `minCompileSdk=37`，因此必须使用 compil
 
 ## 构建
 
-本项目按「不在本地编译」的约定提交，仓库没有提交 `gradlew` 与 wrapper jar。
-云端 CI 使用 Gradle 9.6.1 构建：
+编译、打包、Gradle 单元测试和 Lint 由 [android 工作流](.github/workflows/android.yml) 在 GitHub 托管的云端运行器上执行。仓库不提供本地构建入口。
 
-```bash
-gradle :androidApp:assembleDebug
-gradle :androidApp:assembleRelease
-```
-
-本地如需构建，先安装 JDK 21、Android SDK Platform 37 与 Build Tools 36.0.0，
-然后生成 wrapper：
-
-```bash
-gradle wrapper --gradle-version 9.6.1
-./gradlew :androidApp:assembleDebug
-```
+1. 提交 PR，或查看推送至 `main` 后触发的 [Actions 运行记录](https://github.com/hdppppppp/app/actions/workflows/android.yml)。只推送普通分支不会触发构建。
+2. 核对提交和 `build` 作业的结果，从该次运行的 Artifacts 下载 `tide-engine-android-debug-<运行号>`。手动运行也会构建签名 Release 包，普通调试请使用 PR。
+3. 本地模拟器或真机只安装对应提交的云端 APK。构建失败、权限不足或产物过期时，在云端解决，不得回退到本地编译。
 
 ### API 地址
 
@@ -103,10 +95,7 @@ RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启�
 
 服务端选择 `API_APP_ENCRYPTION_PROTOCOL=noise` 后，可从受信任的部署管理员取得原始 X25519 公钥的 SHA-256 指纹。服务端密钥生成工具会显示相应的 Gradle 参数。指纹采用 43 位无填充 base64url 编码，不能传入私钥或私钥路径。
 
-```sh
-node rust/sync.mjs
-gradle :androidApp:assembleRelease "-PtideNoiseKeyId=${TIDE_NOISE_KEY_ID:?请先设置已核对的公开指纹}"
-```
+如需固定指纹，由云端 Release 工作流将已核对的公开指纹作为 Gradle 参数 `-PtideNoiseKeyId=<公开指纹>` 传入。当前手动运行表单不提供此输入项。
 
 仅 release 构建使用该参数。设置后只能连接使用这个公钥的 Noise 服务，切换地址也会执行相同校验。无法匹配、切换到 JWE、错误套件或异常会话期限都会停止请求。轮换前须协调更新 App 和服务端。未指定时仍支持多个部署及 JWE，首次配置的可信来源由 HTTPS 保证。
 
@@ -120,7 +109,7 @@ gradle :androidApp:assembleRelease "-PtideNoiseKeyId=${TIDE_NOISE_KEY_ID:?请先
 - **候选硬上限**：UDP 应答候选 ≤ 8、验证数量 UDP ≤ 5 / 扫描 ≤ 8，应答里的
   name / version 截断展示——假应答洪泛最多造成有界的启动延迟，不会无界膨胀。
 
-构建时仍可通过 `-PtideApiBaseUrl=http://192.168.1.10:3100` 覆盖业务默认兜底地址；
+云端构建时可通过 `-PtideApiBaseUrl=http://192.168.1.10:3100` 覆盖业务默认兜底地址；
 热更新地址使用独立的 `-PtideUpdateBaseUrl=https://...`，两者不能混用。
 
 ## 已实现
@@ -159,7 +148,10 @@ gradle :androidApp:assembleRelease "-PtideNoiseKeyId=${TIDE_NOISE_KEY_ID:?请先
 - 桌面、连接页、启动页、登录注册页和后台通知共用 `shared/src/main/res/drawable/ic_tide_logo.xml`。
   更新图形时同步 Web 仓库 `web-shared/src/assets/tide-engine-logo.svg` 的两条路径和视窗原点。
   桌面图标的留白单独在 `ic_launcher_foreground.xml` 中调整，通知小图标保留透明底。
-- 每个页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
+- 登录与注册页通过 coui-nav 打开独立的《用户协议》和《隐私政策》阅读页。固定小顶栏提供
+  返回和目录，正文展示版本、生效日期、分级标题与重点条款。点目录可跳至开头或指定章节，
+  直接返回保留原位置。在同一次登录或注册流程中，两份文档分别记录阅读位置。
+- 常规页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
   coui-nav 提供页面过渡、系统返回和侧滑返回。
 - 偏好卡片使用 CardListGroup、BasicComponent、ArrowPreference、SwitchPreference，
   外边距与卡片间距统一 16dp；长内容可滚动，按钮点击高度至少 44dp。
@@ -268,21 +260,24 @@ GitHub Actions 的 build job 构建 debug 和未签名 release APK，执行 shar
 ## 云端构建
 
 传输加密核心已独立到 [hdppppppp/crypto](https://github.com/hdppppppp/crypto)，Rust 源码、JNI / N-API 绑定与 Cargo / NDK 缓存构建由该仓库统一维护。
-本 App 的 `rust/` 只保存完整提交与 SHA-256 产物锁、下载工具；构建前运行 `node rust/sync.mjs`，不在 App 仓库编译或复制维护 Rust。
+本 App 的 `rust/` 只保存完整提交与 SHA-256 产物锁、下载工具。GitHub Actions 在构建前运行 `node rust/sync.mjs`，不在 App 仓库编译或复制维护 Rust。
 GitHub CI 对产物按锁文件缓存，每次仍检查大小和摘要；生成的 JNI 库、Kotlin 声明与第三方许可不提交，许可随 APK 交付。
 App 可使用服务端明确配置的 Noise 会话协议，默认 JWE 兼容；失败不会切换协议或明文重试。
 Noise v1 两个握手报文分别为 48 字节，握手请求限时 10 秒。会话最长 30 分钟，提前 5 分钟更新，失效后等待在途请求释放句柄。业务 JWT、CAP 与权限继续由原 API 校验。配置响应限 4 KiB，握手响应限 2 KiB，加密报文限 32 MiB。临时明文和响应密钥字节数组在用后清理，字符串和库内副本无法保证立即擦除。
 
-本次锁定 [crypto 构建 51913836874](https://github.com/hdppppppp/crypto/actions/runs/51913836874)。发布包支持 arm64-v8a、armeabi-v7a 和 x86_64。32 位 x86 缺少对应的 JNI 库，不打入发布包。完成 `:androidApp:assembleRelease` 后运行 `node tools/verify-transport-apk.mjs`，需要 PATH 中的 unzip、Android SDK Build Tools 36.0.0 和 Node.js 22。CI 会检查实际 APK 内的架构、库和许可摘要、16 KiB 对齐、调试标志及 R8 的 JNI 类名。
+本次锁定 [crypto 构建 51913836874](https://github.com/hdppppppp/crypto/actions/runs/51913836874)。发布包支持 arm64-v8a、armeabi-v7a 和 x86_64。32 位 x86 缺少对应的 JNI 库，不打入发布包。云端 CI 在 `:androidApp:assembleRelease` 完成后运行 `node tools/verify-transport-apk.mjs`，使用 unzip、Android SDK Build Tools 36.0.0 和 Node.js 22 检查 APK 内的架构、库和许可摘要、16 KiB 对齐、调试标志及 R8 的 JNI 类名。
 新增协议的云端互通验证不代表完成真机业务验收，生产启用仍须可信 HTTPS。
 
 远程仓库：<https://github.com/hdppppppp/app>
 
-`.github/workflows/android.yml` 在 push / PR / `protect=none` 的手动触发时构建
-debug APK；手动触发时构建**已签名**的 release APK，选择加固范围后在同一个
-`release` job 内继续执行 XopProtector，并用 `apksigner` 校验签名。
-产物通过 Actions artifact 下载（`tide-engine-android-debug` /
-`tide-engine-android-release` / `tide-engine-android-pvm2-*`）。
+| 触发方式 | 云端作业 | 可下载的 APK |
+| --- | --- | --- |
+| PR 或推送到 `main` | `build` | Debug |
+| 手动运行，`protect=none` | `build` 和 `release` | Debug、签名 Release |
+| 手动运行，`protect=canary` 或 `business` | `release` | 签名 Release、对应范围的加固包 |
+
+签名和加固包由云端 `release` 作业使用 `apksigner` 校验。产物名称以
+`tide-engine-android-debug-`、`tide-engine-android-release-` 或 `tide-engine-android-pvm2-` 开头，末尾为运行号。
 
 ### 构建缓存
 
@@ -356,7 +351,7 @@ debug APK；手动触发时构建**已签名**的 release APK，选择加固范�
 
 ## 发布签名
 
-release 签名通过环境变量注入，密钥、密码和 keystore 均不进仓库。
+签名仅由 GitHub Actions 的 `release` 作业执行。密钥、密码和 keystore 由云端注入，均不进仓库。
 
 GitHub Actions Secrets：
 
@@ -367,16 +362,6 @@ GitHub Actions Secrets：
 | `ANDROID_KEY_ALIAS` | 密钥别名 `tide-engine` |
 | `ANDROID_KEY_PASSWORD` | 密钥密码（与 keystore 密码相同） |
 
-本地构建签名版时设置同名环境变量后执行：
-
-```bash
-export ANDROID_KEYSTORE_PATH=/path/to/tide-engine-release.jks
-export ANDROID_KEYSTORE_PASSWORD=...
-export ANDROID_KEY_ALIAS=tide-engine
-export ANDROID_KEY_PASSWORD=...
-gradle :androidApp:assembleRelease
-```
-
-未设置这些变量时 release 构建产物为未签名，便于临时验证。当前签名密钥备份在
+`build` 作业生成的未签名 Release 包仅供云端校验。签名所需的 Secrets 缺失时，在云端修复配置后重新运行，禁止转到本机签名。当前签名密钥备份在
 `C:\Users\kiwi\.android\tide-engine-release.jks`（密码在同目录
 `tide-engine-release.pass`），**必须离线备份**：丢失后无法覆盖安装升级。

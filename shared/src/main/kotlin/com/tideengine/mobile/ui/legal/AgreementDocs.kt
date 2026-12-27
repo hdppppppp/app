@@ -5,22 +5,26 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import kotlinx.serialization.Serializable
 
-/**
- * 用户协议 / 隐私政策文案：与 Web 端 client/src/pages/AgreementsPage.tsx 逐字一致
- * （服务端行为变化时两边必须同步更新）。App 内置展示，不做网页跳转。
- *
- * 结构化存储（段落 / 列表块），由 FullPageStatement 以 toAnnotatedString() 渲染，层次与 Web 端一致。
- */
+/** 路由只保存文档类型，正文始终读取当前安装包内的版本。 */
+@Serializable
+internal enum class AgreementKind(val document: AgreementDoc) {
+    User(USER_AGREEMENT),
+    Privacy(PRIVACY_POLICY),
+}
 
-/** 文档内容块：段落或项目符号列表，保持渲染结构简单可控。 */
 sealed interface AgreementBlock {
-    data class Paragraph(val text: String) : AgreementBlock
+    data class Paragraph(val text: AnnotatedString) : AgreementBlock {
+        constructor(text: String) : this(AnnotatedString(text))
+    }
+
     data class Bullets(val items: List<String>) : AgreementBlock
 }
 
 data class AgreementSection(val title: String, val blocks: List<AgreementBlock>)
 
+/** App 内置文案与 Web 端 client/src/pages/agreements/AgreementDoc.tsx 同步维护。 */
 data class AgreementDoc(
     val title: String,
     val version: String,
@@ -29,32 +33,13 @@ data class AgreementDoc(
     val sections: List<AgreementSection>,
 )
 
-/**
- * 文档转纯文本（COUI FullPageStatement 的 content 是 String）：条目用
- * 「·」前缀、章节标题独立成行，层次靠换行表达。
- */
-fun AgreementDoc.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
-    append(intro)
-    append("\n\n")
-    sections.forEachIndexed { index, section ->
-        append(section.title)
-        append("\n")
-        section.blocks.forEach { block ->
-            when (block) {
-                is AgreementBlock.Paragraph -> {
-                    append(block.text)
-                    append("\n")
-                }
-                is AgreementBlock.Bullets -> block.items.forEach { item ->
-                    append("· ")
-                    append(item)
-                    append("\n")
-                }
-            }
-        }
-        if (index != sections.lastIndex) append("\n")
+/** 重要条款直接跟随原文标记，避免修订后按关键词或固定下标误标。 */
+private fun emphasize(before: String, important: String, after: String = ""): AnnotatedString =
+    buildAnnotatedString {
+        append(before)
+        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(important) }
+        append(after)
     }
-}
 
 val USER_AGREEMENT: AgreementDoc = AgreementDoc(
     title = "用户协议",
@@ -66,7 +51,10 @@ val USER_AGREEMENT: AgreementDoc = AgreementDoc(
             title = "一、协议的接受与修改",
             blocks = listOf(
                 AgreementBlock.Paragraph(
-                    "您通过页面勾选确认、完成注册或以任何方式实际使用本服务，均视为您已充分理解并接受本协议的全部条款。若您不同意本协议的任何内容，请立即停止注册或使用本服务。",
+                    emphasize(
+                        "您通过页面勾选确认、完成注册或以任何方式实际使用本服务，均视为您已充分理解并接受本协议的全部条款。",
+                        "若您不同意本协议的任何内容，请立即停止注册或使用本服务。",
+                    ),
                 ),
                 AgreementBlock.Paragraph(
                     "我们可能根据服务调整与法律法规变化对本协议进行修订，修订后的协议将通过页面公告或其他合理方式通知您。若您在协议修订后继续使用本服务，视为您接受修订后的协议；若不接受，请停止使用并可联系管理员注销账号。",
@@ -121,7 +109,11 @@ val USER_AGREEMENT: AgreementDoc = AgreementDoc(
                     "您绑定的游戏账号必须为本人所有或已获得账号所有人的明确授权。绑定过程中上传或保存的登录凭据仅用于执行您配置的自动化操作，我们将其加密存储并限制访问范围（详见《隐私政策》）。",
                 ),
                 AgreementBlock.Paragraph(
-                    "自动任务依赖第三方游戏服务的接口与协议。游戏版本更新、接口调整、风控策略变化或网络异常，都可能导致任务失败、延迟或中断。您理解并同意：因第三方游戏服务方策略（包括但不限于账号限制、处罚）所产生的后果由您自行评估并承担，我们不对游戏账号的安全性、可用性或游戏内收益作任何承诺。",
+                    emphasize(
+                        "自动任务依赖第三方游戏服务的接口与协议。游戏版本更新、接口调整、风控策略变化或网络异常，都可能导致任务失败、延迟或中断。您理解并同意：",
+                        "因第三方游戏服务方策略（包括但不限于账号限制、处罚）所产生的后果由您自行评估并承担，",
+                        "我们不对游戏账号的安全性、可用性或游戏内收益作任何承诺。",
+                    ),
                 ),
             ),
         ),
@@ -129,7 +121,11 @@ val USER_AGREEMENT: AgreementDoc = AgreementDoc(
             title = "六、充值与付费",
             blocks = listOf(
                 AgreementBlock.Paragraph(
-                    "如您通过本服务进行充值，应通过我们提供的正规渠道完成支付。充值余额仅限在本服务内使用，不得转让或提现。已完成消费的金额不予退还；未发生消费的余额如有争议，可联系管理员协商处理。",
+                    emphasize(
+                        "如您通过本服务进行充值，应通过我们提供的正规渠道完成支付。充值余额仅限在本服务内使用，不得转让或提现。",
+                        "已完成消费的金额不予退还；",
+                        "未发生消费的余额如有争议，可联系管理员协商处理。",
+                    ),
                 ),
             ),
         ),
@@ -148,7 +144,10 @@ val USER_AGREEMENT: AgreementDoc = AgreementDoc(
                     "本服务按\"现状\"提供。在法律允许的最大范围内，我们不对以下事项作出保证：服务不间断、无错误；第三方游戏服务的兼容性与稳定性；因不可抗力、网络故障、第三方服务变更导致的服务中断或数据异常。",
                 ),
                 AgreementBlock.Paragraph(
-                    "对于因使用或无法使用本服务导致的间接损失、预期收益损失或第三方游戏账号受限等后果，我们在法律允许的范围内不承担责任。在任何情形下，我们承担的累计赔偿责任不超过您在索赔发生前 12 个月内实际支付的服务费用（如有）。",
+                    emphasize(
+                        "对于因使用或无法使用本服务导致的间接损失、预期收益损失或第三方游戏账号受限等后果，我们在法律允许的范围内不承担责任。在任何情形下，",
+                        "我们承担的累计赔偿责任不超过您在索赔发生前 12 个月内实际支付的服务费用（如有）。",
+                    ),
                 ),
             ),
         ),
@@ -229,7 +228,9 @@ val PRIVACY_POLICY: AgreementDoc = AgreementDoc(
         AgreementSection(
             title = "四、信息的共享",
             blocks = listOf(
-                AgreementBlock.Paragraph("我们不会向任何第三方出售您的个人信息。除以下情形外，我们不对外共享您的信息："),
+                AgreementBlock.Paragraph(
+                    emphasize("", "我们不会向任何第三方出售您的个人信息。", "除以下情形外，我们不对外共享您的信息："),
+                ),
                 AgreementBlock.Bullets(
                     listOf(
                         "为完成您发起的游戏操作，与对应游戏服务方交互（仅传输执行该操作所必需的内容）；",

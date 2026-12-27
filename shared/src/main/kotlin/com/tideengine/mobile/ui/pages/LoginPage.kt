@@ -1,12 +1,6 @@
 package com.tideengine.mobile.ui.pages
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
@@ -42,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tideengine.mobile.ServiceLocator
 import com.tideengine.mobile.api.dto.PublicUser
@@ -53,28 +51,103 @@ import com.tideengine.mobile.ui.components.TideLogo
 import com.tideengine.mobile.ui.components.TidePrimaryButton
 import com.tideengine.mobile.ui.components.errorText
 import com.tideengine.mobile.ui.components.isWideWindow
-import com.tideengine.mobile.ui.legal.PRIVACY_POLICY
-import com.tideengine.mobile.ui.legal.USER_AGREEMENT
-import com.tideengine.mobile.ui.legal.toAnnotatedString
+import com.tideengine.mobile.ui.legal.AgreementContents
+import com.tideengine.mobile.ui.legal.AgreementKind
+import com.tideengine.mobile.ui.legal.AgreementReader
 import com.tideengine.mobile.shared.R
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.FullPageStatement
 import io.github.suqi8.coui.kmp.basic.InputView
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.nav.core.NavDisplay
+import io.github.suqi8.coui.kmp.nav.core.NavKey
+import io.github.suqi8.coui.kmp.nav.core.rememberNavBackStack
+import io.github.suqi8.coui.kmp.nav.transition.NavSwipeDirection
+import io.github.suqi8.coui.kmp.nav.transition.NavTransitions
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 private val USERNAME_REGEX = Regex("^[a-zA-Z0-9_]{3,32}$")
 private val EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 private val EMAIL_CODE_REGEX = Regex("^\\d{6}$")
 
+@Serializable
+private sealed interface LoginRoute : NavKey {
+    @Serializable data object Form : LoginRoute
+    @Serializable data class Reader(val kind: AgreementKind) : LoginRoute
+    @Serializable data class Contents(val kind: AgreementKind) : LoginRoute
+}
+
 @Composable
 fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifier) {
-    val scheme = COUITheme.colorScheme
+    val stack = rememberNavBackStack<LoginRoute>(LoginRoute.Form)
+    val focusManager = LocalFocusManager.current
+    val backSwipe = if (LocalLayoutDirection.current == LayoutDirection.Ltr) {
+        NavSwipeDirection.LeftToRight
+    } else {
+        NavSwipeDirection.RightToLeft
+    }
+    val userAgreement = rememberLazyListState()
+    val privacyPolicy = rememberLazyListState()
+
+    fun readingPosition(kind: AgreementKind) = when (kind) {
+        AgreementKind.User -> userAgreement
+        AgreementKind.Privacy -> privacyPolicy
+    }
+
+    fun goBack() {
+        if (stack.size > 1) stack.removeLastOrNull()
+    }
+
+    // 阅读页和表单各自持有顶栏，避免登录页的大标题绘制在协议正文上方。
+    NavDisplay(backStack = stack, modifier = modifier, onBack = ::goBack) {
+        entry<LoginRoute.Form> {
+            LoginForms(
+                onAuthenticated = onAuthenticated,
+                onShowLegal = { kind ->
+                    if (stack.lastOrNull() == LoginRoute.Form) {
+                        focusManager.clearFocus()
+                        stack.add(LoginRoute.Reader(kind))
+                    }
+                },
+            )
+        }
+        entry<LoginRoute.Reader>(swipeDismiss = backSwipe) { route ->
+            AgreementReader(
+                document = route.kind.document,
+                listState = readingPosition(route.kind),
+                onBack = { if (stack.lastOrNull() == route) goBack() },
+                onShowContents = {
+                    if (stack.lastOrNull() == route) stack.add(LoginRoute.Contents(route.kind))
+                },
+            )
+        }
+
+        // Modal 保留下面两层，打开目录时注册表单中的密码和验证码倒计时仍在内存中。
+        entry<LoginRoute.Contents>(transition = NavTransitions.Modal) { route ->
+            AgreementContents(
+                document = route.kind.document,
+                onBack = { if (stack.lastOrNull() == route) goBack() },
+                onSelect = { index ->
+                    if (stack.lastOrNull() == route) {
+                        readingPosition(route.kind).requestScrollToItem(index)
+                        goBack()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoginForms(
+    onAuthenticated: (PublicUser) -> Unit,
+    onShowLegal: (AgreementKind) -> Unit,
+) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val capVerifier = ServiceLocator.capVerifier
@@ -96,12 +169,6 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
     var rememberMe by rememberSaveable { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-
-    // 协议文档在 App 内以浮层展示，不跳网页（WebView 冷启动代价高、体验差）。
-    // legalDoc 在关闭时保留（只是不再可见），退出动画期间仍要渲染内容
-    var legalId by rememberSaveable { mutableStateOf("user") }
-    val legalDoc = if (legalId == "privacy") PRIVACY_POLICY else USER_AGREEMENT
-    var sheetVisible by rememberSaveable { mutableStateOf(false) }
 
     fun submitLogin() {
         // 空内容不再弹「请输入账号和密码」提示（登录按钮在空字段时禁用）；
@@ -126,12 +193,8 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
         }
     }
 
-    // 根容器不滚动：协议浮层必须渲染在滚动容器之外——它在自身带内滚动，
-    // 放进 verticalScroll 会收到无限高度约束，COUI 的 overscroll 测量节点
-    // 直接抛异常（真机点协议链接即闪退）；遮罩也必须铺满根容器而非仅内容区。
-    BackHandler(enabled = sheetVisible) { sheetVisible = false }
-    BackHandler(enabled = registerMode && !sheetVisible) { registerMode = false }
-    CouiPageScaffold(title = stringResource(R.string.app_name), modifier = modifier, wide = isWideWindow()) { page ->
+    BackHandler(enabled = registerMode) { registerMode = false }
+    CouiPageScaffold(title = stringResource(R.string.app_name), wide = isWideWindow()) { page ->
         Box(modifier = Modifier.fillMaxSize()) {
             // 登录、注册和邮箱验证码共用同一个隐藏 WebView 宿主，避免滑块弹窗打开时 CAP 容器被回收。
             InvisibleCapHost(capVerifier)
@@ -143,7 +206,7 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
                         registerMode = false
                         error = null
                     },
-                    onShowLegal = { legalId = it; sheetVisible = true },
+                    onShowLegal = onShowLegal,
                 )
             } else {
                 LoginForm(
@@ -163,35 +226,8 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
                         }
                     } else null,
                     onSubmit = { submitLogin() },
-                    onShowLegal = { legalId = it; sheetVisible = true },
+                    onShowLegal = onShowLegal,
                 )
-            }
-
-            // 协议页渲染在滚动容器之外（COUI FullPageStatement：居中标题 + 可滚动
-            // 正文 + 底部主按钮），铺满根容器；打开 / 关闭带淡入淡出 + 缩放动画，
-            // 关闭时 legalDoc 保留供退出动画渲染
-            AnimatedVisibility(
-                visible = sheetVisible,
-                enter = fadeIn(tween(180)) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = tween(200),
-                ),
-                exit = fadeOut(tween(140)) + scaleOut(
-                    targetScale = 0.96f,
-                    animationSpec = tween(160),
-                ),
-            ) {
-                legalDoc.let { doc ->
-                    FullPageStatement(
-                        title = doc.title,
-                        content = doc.toAnnotatedString(),
-                        primaryButtonText = stringResource(R.string.login_acknowledge),
-                        onPrimaryButtonClick = { sheetVisible = false },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(scheme.backgroundElevated),
-                    )
-                }
             }
         }
     }
@@ -210,7 +246,7 @@ private fun LoginForm(
     error: String,
     onRegister: (() -> Unit)?,
     onSubmit: () -> Unit,
-    onShowLegal: (String) -> Unit,
+    onShowLegal: (AgreementKind) -> Unit,
 ) {
     val scheme = COUITheme.colorScheme
     Box(
@@ -306,7 +342,7 @@ private fun LoginForm(
 
             Spacer(Modifier.height(12.dp))
 
-            AgreementText(onShowLegal = onShowLegal)
+            AgreementText(stringResource(R.string.login_agreement_prefix), onShowLegal)
             Spacer(Modifier.height(10.dp))
             ServerFootnote()
         }
@@ -318,7 +354,7 @@ private fun RegisterForm(
     contentPadding: PaddingValues,
     onAuthenticated: (PublicUser) -> Unit,
     onBack: () -> Unit,
-    onShowLegal: (String) -> Unit,
+    onShowLegal: (AgreementKind) -> Unit,
 ) {
     val scheme = COUITheme.colorScheme
     val resources = LocalResources.current
@@ -332,7 +368,7 @@ private fun RegisterForm(
     var confirmPassword by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var sendingCode by remember { mutableStateOf(false) }
-    var cooldown by remember { mutableStateOf(0) }
+    var cooldown by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var sliderVisible by remember { mutableStateOf(false) }
     var sliderEmail by remember { mutableStateOf("") }
@@ -580,7 +616,7 @@ private fun RegisterForm(
 
             Spacer(Modifier.height(12.dp))
 
-            AgreementText(onShowLegal = onShowLegal)
+            AgreementText(stringResource(R.string.register_agreement_prefix), onShowLegal)
             Spacer(Modifier.height(10.dp))
             ServerFootnote()
         }
@@ -611,24 +647,23 @@ private fun FormError(message: String) {
 }
 
 @Composable
-private fun AgreementText(onShowLegal: (String) -> Unit) {
+private fun AgreementText(prefix: String, onShowLegal: (AgreementKind) -> Unit) {
     val scheme = COUITheme.colorScheme
-    val agreementPrefix = stringResource(R.string.login_agreement_prefix)
     val agreementUser = stringResource(R.string.login_agreement_user)
     val agreementAnd = stringResource(R.string.login_agreement_and)
     val agreementPrivacy = stringResource(R.string.login_agreement_privacy)
     Text(
         text = buildAnnotatedString {
-            append(agreementPrefix)
+            append(prefix)
             withStyle(SpanStyle(color = scheme.primary)) {
                 withLink(
-                    LinkAnnotation.Clickable("user") { onShowLegal("user") },
+                    LinkAnnotation.Clickable("user") { onShowLegal(AgreementKind.User) },
                 ) { append(agreementUser) }
             }
             append(agreementAnd)
             withStyle(SpanStyle(color = scheme.primary)) {
                 withLink(
-                    LinkAnnotation.Clickable("privacy") { onShowLegal("privacy") },
+                    LinkAnnotation.Clickable("privacy") { onShowLegal(AgreementKind.Privacy) },
                 ) { append(agreementPrivacy) }
             }
         },

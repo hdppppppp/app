@@ -120,11 +120,14 @@
     <string name="login_remember">Remember me</string>
     <string name="login_submit">Sign in</string>
     <string name="login_agreement_prefix">"By signing in, you agree to "</string>
+    <string name="register_agreement_prefix">"By registering, you agree to "</string>
     <string name="login_agreement_user">Terms of Service</string>
     <string name="login_agreement_and">" and "</string>
     <string name="login_agreement_privacy">Privacy Policy</string>
     <string name="login_server">Server: %1$s</string>
-    <string name="login_acknowledge">Got it</string>
+    <string name="agreement_contents">Contents</string>
+    <string name="agreement_start">Start of document</string>
+    <string name="agreement_version_date">%1$s　·　Effective %2$s</string>
     <string name="login_register_link">Create an account</string>
     <string name="register_title">Create account</string>
     <string name="register_subtitle">Sign up with your email to get started</string>
