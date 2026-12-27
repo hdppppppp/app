@@ -56,7 +56,7 @@ internal fun String.decodeTransportBytes(): ByteArray {
 }
 
 /** 与服务端 isTransportJwe 的响应约束一致。只接受 dir 的空密钥段，认证由 Nimbus 完成。 */
-private fun String.checkJweResponse() {
+internal fun String.checkJweResponse() {
     check(length <= ENCRYPTED_MAX_BYTES)
     var start = 0
     for (part in 0..4) {
