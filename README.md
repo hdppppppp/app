@@ -148,7 +148,10 @@ RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启�
 - 桌面、连接页、启动页、登录注册页和后台通知共用 `shared/src/main/res/drawable/ic_tide_logo.xml`。
   更新图形时同步 Web 仓库 `web-shared/src/assets/tide-engine-logo.svg` 的两条路径和视窗原点。
   桌面图标的留白单独在 `ic_launcher_foreground.xml` 中调整，通知小图标保留透明底。
-- 每个页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
+- 登录与注册页通过 coui-nav 打开独立的《用户协议》和《隐私政策》阅读页。固定小顶栏提供
+  返回和目录，正文展示版本、生效日期、分级标题与重点条款。点目录可跳至开头或指定章节，
+  直接返回保留原位置。在同一次登录或注册流程中，两份文档分别记录阅读位置。
+- 常规页面使用独立 COUI Scaffold、可折叠顶栏、背景录制与滚动行为；资料子页通过
   coui-nav 提供页面过渡、系统返回和侧滑返回。
 - 偏好卡片使用 CardListGroup、BasicComponent、ArrowPreference、SwitchPreference，
   外边距与卡片间距统一 16dp；长内容可滚动，按钮点击高度至少 44dp。
