@@ -1,8 +1,8 @@
 {
   "version": 1,
   "repository": "hdppppppp/crypto",
-  "source": "45ff988cda24cb5b343c7c246b754e4b45e132d6",
-  "run": 52052211044,
+  "source": "dd8bff56dc8a92648d57f9d83f7c6c0e7e8fafc9",
+  "run": 52101670639,
   "files": {
     "Cargo.lock": {
       "bytes": 30285,
@@ -17,20 +17,20 @@
       "sha256": "a70ad8418b297cb4ceadb28553959f8a24ad07a0eec8e194a0fe2d93beedf7bd"
     },
     "android-arm64-v8a-libtide_transport.so": {
-      "bytes": 474504,
-      "sha256": "8f727902d951bbc67f89c535624ad38a52db3dea703a5aea4567b6c746d5e89d"
+      "bytes": 474488,
+      "sha256": "dd8bd95d267717ec08145ed6320ab78c07221ada4d30f95e7a6c50b1c0a4b7ef"
     },
     "android-armeabi-v7a-libtide_transport.so": {
-      "bytes": 371384,
-      "sha256": "300d1b258b250c4edd96b31079f30dbf952079bd3ecd332d14bae5d989d328a5"
+      "bytes": 371400,
+      "sha256": "5da40a001017d6f3d29260d8953441a25ac7c9443189275fa452e23c87989919"
     },
     "android-x86_64-libtide_transport.so": {
-      "bytes": 580448,
-      "sha256": "7036d6ffea037720355bbf94161c67ad191a1bf9e385d62cd127f5e16bd28a4a"
+      "bytes": 580512,
+      "sha256": "8b0e02bd37919b01d1a004571f82826fb2a2a8d0a86ba799384c41be7da0d7e2"
     },
     "host-linux-x64-libtide_transport.so": {
       "bytes": 561608,
-      "sha256": "e65807e36a8ddf39c102e6dc8ff0dc5b06b56dc51795e4369dc26e0bbb9a5a1c"
+      "sha256": "7edf4cc22d0965df69bc82087d1c2181926525da55775904cbd265e1a3775ae6"
     },
     "index.d.ts": {
       "bytes": 1079,
@@ -38,11 +38,11 @@
     },
     "tide-transport-linux-x64-gnu.node": {
       "bytes": 627656,
-      "sha256": "d050dc87e51401784f0a6519fdd1fd6c1817c7fdb1e44f37110af1d9be0c45d5"
+      "sha256": "80de89a818705042b2ab0b2ad63f5d31e254c3447c6fbf209b47a1f11b1c6a13"
     },
     "tide-transport-win32-x64-msvc.node": {
       "bytes": 540160,
-      "sha256": "e880d7cafe4d24a722d21d989640c61383375d90506eb430ffd57af6f6502f3b"
+      "sha256": "7a8025ebecf89368260d5877d36f81dd821b939c0f09ae6547ea7ae837778884"
     }
   }
 }
