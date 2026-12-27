@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -362,6 +363,7 @@ private fun KeepSignedInOption(
 ) {
     val scheme = COUITheme.colorScheme
     val haptic = rememberCouiHaptic()
+    val label = stringResource(R.string.login_remember)
 
     // 文字和图标共用一个点击目标，读屏只播报一次勾选状态。
     Row(
@@ -376,6 +378,7 @@ private fun KeepSignedInOption(
                     onCheckedChange(it)
                 },
             )
+            .clearAndSetSemantics { contentDescription = label }
             .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -384,14 +387,13 @@ private fun KeepSignedInOption(
         Checkbox(
             state = ToggleableState(checked),
             onClick = null,
-            modifier = Modifier.clearAndSetSemantics {},
             colors = CheckboxDefaults.checkboxColors(uncheckedBackgroundColor = scheme.labelSecondary),
             enabled = enabled,
         )
         Text(
-            text = stringResource(R.string.login_remember),
+            text = label,
             style = COUITheme.textStyles.bodyM,
-            color = if (enabled) scheme.labelSecondary else scheme.labelTertiary,
+            color = if (enabled) scheme.labelPrimaryVariant else scheme.labelTertiary,
         )
     }
 }
