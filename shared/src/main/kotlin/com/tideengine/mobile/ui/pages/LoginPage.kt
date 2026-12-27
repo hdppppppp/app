@@ -3,16 +3,19 @@ package com.tideengine.mobile.ui.pages
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -39,12 +44,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -64,10 +73,21 @@ import com.tideengine.mobile.ui.legal.AgreementContents
 import com.tideengine.mobile.ui.legal.AgreementKind
 import com.tideengine.mobile.ui.legal.AgreementReader
 import com.tideengine.mobile.shared.R
+import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.InputView
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.basic.TextFieldMode
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Contacts
+import io.github.suqi8.coui.kmp.icon.extended.Hide
+import io.github.suqi8.coui.kmp.icon.extended.Lock
+import io.github.suqi8.coui.kmp.icon.extended.Show
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.NavKey
 import io.github.suqi8.coui.kmp.nav.core.rememberNavBackStack
@@ -113,7 +133,7 @@ fun LoginPage(onAuthenticated: (PublicUser) -> Unit, modifier: Modifier = Modifi
         if (stack.size > 1) stack.removeLastOrNull()
     }
 
-    // 阅读页和表单各自持有顶栏，避免登录页的大标题绘制在协议正文上方。
+    // 阅读页独立持有顶栏，避免表单的布局和滚动位置影响协议正文。
     NavDisplay(backStack = stack, modifier = modifier, onBack = ::goBack) {
         entry<LoginRoute.Form> {
             LoginForms(
@@ -173,7 +193,7 @@ private fun LoginForms(
         }
     }
 
-    // InputView 只接收纯 String，状态随之简化（不再需要 TextFieldValue.Saver）
+    // 密码只保留在本次表单的内存中，不写入可恢复状态。
     var identifier by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var rememberMe by rememberSaveable { mutableStateOf(true) }
@@ -204,7 +224,11 @@ private fun LoginForms(
     }
 
     BackHandler(enabled = registerMode) { registerMode = false }
-    CouiPageScaffold(title = stringResource(R.string.app_name), wide = isWideWindow()) { page ->
+    CouiPageScaffold(
+        title = stringResource(R.string.app_name),
+        wide = isWideWindow(),
+        topBarContainer = { bar -> if (registerMode) bar() },
+    ) { page ->
         Box(modifier = Modifier.fillMaxSize()) {
             // 登录、注册和邮箱验证码共用同一个隐藏 WebView 宿主，避免滑块弹窗打开时 CAP 容器被回收。
             InvisibleCapHost(capVerifier)
@@ -258,63 +282,47 @@ private fun LoginForm(
     onSubmit: () -> Unit,
     onShowLegal: (AgreementKind) -> Unit,
 ) {
-    val scheme = COUITheme.colorScheme
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-        contentAlignment = Alignment.Center,
+            .consumeWindowInsets(contentPadding)
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter,
     ) {
+        val compact = maxHeight < 480.dp || LocalDensity.current.fontScale > 1.3f
+
+        // 空间充足时把余量分给页头和页尾，键盘弹出或字体放大时允许整页滚动。
         Column(
-            modifier = Modifier.widthIn(max = 420.dp),
+            modifier = Modifier
+                .widthIn(max = 468.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(horizontal = 24.dp)
+                .padding(top = if (compact) 4.dp else 12.dp, bottom = if (compact) 12.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 头部：logo + 副标题，全部居中
-            TideLogo()
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = stringResource(R.string.login_subtitle),
-                style = COUITheme.textStyles.bodyM,
-                color = scheme.labelSecondary,
-                textAlign = TextAlign.Center,
-            )
+            Spacer(Modifier.weight(2f))
+            LoginHeader(compact)
+            Spacer(Modifier.height(if (compact) 16.dp else 36.dp))
 
-            Spacer(Modifier.height(28.dp))
-
-            // 输入区：COUI InputView（ColorOS 设置同款「卡片单输入」，2.x 默认
-            // cardBackground 即可见卡片色）。账号框不开 showClearButton —— 清除
-            // 按钮按焦点与内容条件出现，出现时撑高输入行导致视觉抖动；密码可见
-            // 切换是常驻元素，高度恒定可保留
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                InputView(
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                LoginField(
                     value = identifier,
                     onValueChange = onIdentifierChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    title = stringResource(R.string.login_account),
+                    icon = COUIIcons.Contacts,
                     label = stringResource(R.string.login_account_hint),
                     enabled = !loading,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next,
-                    ),
                 )
-
-                InputView(
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                LoginField(
                     value = password,
                     onValueChange = onPasswordChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    title = stringResource(R.string.login_password),
-                    // 与服务端密码策略（8-72 位）一致的引导提示
-                    label = stringResource(R.string.login_password_hint),
+                    icon = COUIIcons.Lock,
+                    label = stringResource(R.string.login_password),
                     enabled = !loading,
-                    showPasswordToggle = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
+                    isPassword = true,
                 )
             }
 
@@ -330,7 +338,7 @@ private fun LoginForm(
 
             TidePrimaryButton(
                 text = stringResource(R.string.login_submit),
-                // 空内容时禁用登录（不再弹「请输入账号和密码」提示）
+                modifier = Modifier.heightIn(min = 48.dp),
                 enabled = !loading && identifier.isNotBlank() && password.isNotBlank(),
                 loading = loading,
                 onClick = onSubmit,
@@ -340,18 +348,110 @@ private fun LoginForm(
                 Spacer(Modifier.height(4.dp))
                 TideGhostButton(
                     text = stringResource(R.string.login_register_link),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     enabled = !loading,
                     onClick = onRegister,
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-
+            Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
             AgreementText(stringResource(R.string.login_agreement_prefix), onShowLegal)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 24.dp))
+            Spacer(Modifier.weight(3f))
             ServerFootnote()
         }
     }
+}
+
+@Composable
+private fun LoginHeader(compact: Boolean) {
+    val title = stringResource(R.string.app_name)
+    if (compact) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TideLogo(size = 32)
+            Text(
+                text = title,
+                style = COUITheme.textStyles.headlineS,
+                color = COUITheme.colorScheme.labelPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+    } else {
+        TideLogo(size = 64)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = title,
+            style = COUITheme.textStyles.displayXS,
+            color = COUITheme.colorScheme.labelPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
+
+@Composable
+private fun LoginField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    isPassword: Boolean = false,
+) {
+    val scheme = COUITheme.colorScheme
+    // COUI InputView 默认明文。登录密码初始遮挡，显隐选择不跨表单恢复。
+    var revealed by remember { mutableStateOf(false) }
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = if (isPassword) 0.dp else 16.dp)
+            .semantics { contentDescription = label },
+        backgroundMode = TextFieldMode.None,
+        minHeight = 58.dp,
+        label = label,
+        singleLine = true,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Email,
+            imeAction = if (isPassword) ImeAction.Done else ImeAction.Next,
+        ),
+        visualTransformation = if (isPassword && !revealed) {
+            remember { PasswordVisualTransformation() }
+        } else VisualTransformation.None,
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.labelSecondary,
+                modifier = Modifier.padding(start = 16.dp, end = 12.dp).size(20.dp),
+            )
+        },
+        trailingIcon = if (isPassword) {
+            {
+                IconButton(
+                    onClick = { revealed = !revealed },
+                    modifier = Modifier.padding(end = 4.dp),
+                    enabled = enabled,
+                    material = false,
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                ) {
+                    Icon(
+                        imageVector = if (revealed) COUIIcons.Show else COUIIcons.Hide,
+                        contentDescription = stringResource(
+                            if (revealed) R.string.login_hide_password else R.string.login_show_password,
+                        ),
+                        tint = scheme.labelSecondary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        } else null,
+    )
 }
 
 @Composable
