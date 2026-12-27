@@ -112,11 +112,10 @@
     <string name="game_loaded">Game loaded</string>
     <string name="game_opening">Opening game…</string>
     <string name="game_load_failed">Could not load the game account. Try again.</string>
-    <string name="login_subtitle">Sign in to manage game accounts and tasks</string>
-    <string name="login_account">Account</string>
-    <string name="login_account_hint">Enter email or username</string>
+    <string name="login_account_hint">Email or username</string>
     <string name="login_password">Password</string>
-    <string name="login_password_hint">At least 8 characters</string>
+    <string name="login_show_password">Show password</string>
+    <string name="login_hide_password">Hide password</string>
     <string name="login_remember">Keep me signed in</string>
     <string name="login_submit">Sign in</string>
     <string name="login_agreement_prefix">"By signing in, you agree to "</string>

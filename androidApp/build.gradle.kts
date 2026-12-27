@@ -59,6 +59,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 云端调试签名与正式版不同，同设备验收时必须保留正式版的数据。
+            applicationIdSuffix = ".debug"
+        }
         release {
             // AndroidX 自带 32 位 x86 库。只发布具备完整 JNI 的架构，避免安装后才发现无法建立会话。
             ndk.abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))

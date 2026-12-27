@@ -148,6 +148,9 @@ RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启�
 - 桌面、连接页、启动页、登录注册页和后台通知共用 `shared/src/main/res/drawable/ic_tide_logo.xml`。
   更新图形时同步 Web 仓库 `web-shared/src/assets/tide-engine-logo.svg` 的两条路径和视窗原点。
   桌面图标的留白单独在 `ic_launcher_foreground.xml` 中调整，通知小图标保留透明底。
+- 登录页将图标和应用名居中，账号和密码共用一组输入区。登录密码默认遮挡，点眼睛可切换显隐。
+  「保持登录状态」位于输入区下方，协议紧随操作区，服务地址置于页尾。可用高度较小或使用大字体时，
+  图标与应用名排成一行，整页可滚动。
 - 登录与注册页通过 coui-nav 打开独立的《用户协议》和《隐私政策》阅读页。固定小顶栏提供
   返回和目录，正文展示版本、生效日期、分级标题与重点条款。点目录可跳至开头或指定章节，
   直接返回保留原位置。在同一次登录或注册流程中，两份文档分别记录阅读位置。
@@ -167,6 +170,8 @@ RSA 密钥传输不提供前向保密，密钥轮换需配合客户端重新启�
 
 GitHub Actions 的 build job 构建 debug 和未签名 release APK，执行 shared 单元测试、JWE 与 Noise 互通、
 发布包校验和 shared、nativeBridge、androidApp 三个模块的 lintDebug，并上传 debug APK 和 lint 报告。
+云端 Debug 包使用 `com.tideengine.mobile.debug`，可与正式版 `com.tideengine.mobile` 在同一设备上并存。
+两者的应用数据各自独立。安装前请核对包名和签名，不要卸载正式版。
 手动运行 protect=none 会同时生成签名 release APK 并校验签名。真机交互仍需独立验收。
 
 真机验收范围：浅色/深色、手机/平板/横屏、大字体与键盘避让、登录与协议返回、
